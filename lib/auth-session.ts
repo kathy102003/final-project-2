@@ -1,6 +1,6 @@
 import 'server-only'
 import { createHash, randomBytes } from 'node:crypto'
-import { and, eq, gt } from 'drizzle-orm'
+import { and, eq, gt, sql } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { authAccounts, authSessions, onboardingProfiles } from '@/lib/db/schema'
 import { getDb } from '@/lib/db'
@@ -11,8 +11,8 @@ const hashToken = (token: string) => createHash('sha256').update(token).digest('
 
 export async function ensureAuthTables() {
   const db = getDb()
-  await db.execute(`CREATE TABLE IF NOT EXISTS auth_accounts (id text PRIMARY KEY, email text NOT NULL UNIQUE, name text NOT NULL, password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`)
-  await db.execute(`CREATE TABLE IF NOT EXISTS auth_sessions (token_hash text PRIMARY KEY, account_id text NOT NULL REFERENCES auth_accounts(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL)`)
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS auth_accounts (id text PRIMARY KEY, email text NOT NULL UNIQUE, name text NOT NULL, password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`)
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS auth_sessions (token_hash text PRIMARY KEY, account_id text NOT NULL REFERENCES auth_accounts(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL)`)
 }
 
 export async function getAuthSession() {
