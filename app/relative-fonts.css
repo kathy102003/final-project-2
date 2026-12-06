@@ -1,63 +1,95 @@
 /*
- * Keep typography relative to the browser's root font size. At the default
- * 16px root this preserves the existing design scale, while respecting users'
- * browser font-size preferences and zoom settings.
+ * Typography uses rem so it follows the browser's root font size and user
+ * preferences. Keep compact metadata readable while giving headings a clearer
+ * editorial hierarchy, inspired by the Aman reference.
  */
-.brand-lockup { font-size: 1rem; }
-.top-nav-link { font-size: 0.6875rem; }
-.top-nav-link > span { font-size: 0.625rem; }
-.profile-link { font-size: 0.6875rem; }
-.avatar-chip { font-size: 0.625rem; }
-.site-footer { font-size: 0.6875rem; }
-.eyebrow { font-size: 0.5625rem; }
-.calibration-intro h1 { font-size: clamp(2.375rem, 5vw, 3.625rem); }
-.calibration-intro > p { font-size: 0.875rem; }
-.editorial-note p { font-size: 0.6875rem; }
-.wizard-topline { font-size: 0.5625rem; }
-.wizard-step { font-size: 0.5625rem; }
-.wizard-step > span:first-child { font-size: 0.5rem; }
-.wizard-heading h2 { font-size: 1.5rem; }
-.wizard-heading p { font-size: 0.6875rem; }
-.field-label { font-size: 0.6875rem; }
-.field-label > span { font-size: 0.5rem; }
-.upload-title { font-size: 0.6875rem; }
-.upload-caption, .upload-browse { font-size: 0.5625rem; }
-.input-shell > span { font-size: 0.625rem; }
-.input-shell input { font-size: 0.6875rem; }
-.field-hint { font-size: 0.5625rem; }
-.choice-chip { font-size: 0.625rem; }
-.selection-card { font-size: 0.625rem; }
-.action-button { font-size: 0.625rem; }
-.back-link, .skip-link { font-size: 0.625rem; }
-.privacy-note { font-size: 0.5625rem; }
-.form-error { font-size: 0.625rem; }
-.stat-label, .stat-foot { font-size: 0.6875rem; }
-.stat-value { font-size: 1rem; }
-.stat-sub { font-size: 0.6875rem; }
-.company-mark { font-size: 1.0625rem; }
-.featured-pill { font-size: 0.5rem; }
-.skill-pill { font-size: 0.5625rem; }
-.fit-meter { font-size: 0.5625rem; }
-.match-ring span { font-size: 0.75rem; }
-.match-ring small { font-size: 0.5rem; }
-.empty-state { font-size: 0.75rem; }
-.step-number { font-size: 0.625rem; }
-.document-tab { font-size: 0.625rem; }
-.copy-button { font-size: 0.5625rem; }
-.resume-section h4 { font-size: 0.5625rem; }
-.resume-role, .resume-role strong { font-size: 0.625rem; }
-.resume-role > div > span, .resume-role li { font-size: 0.5625rem; }
-.resume-role p { font-size: 0.5625rem; }
-.evidence-badge { font-size: 0.5rem; }
-.document-footnote { font-size: 0.625rem; }
-.cover-letter { font-size: 0.6875rem; }
-.screening-answer { font-size: 0.625rem; }
+:root {
+  font-size: 100%;
+}
 
-@media (max-width: 900px) {
-  .calibration-intro h1 { font-size: 2.6875rem; }
+h1, .h1, h2, .h2, h3, .h3, h4, .h4, h5, .h5, h6, .h6 {
+  font-weight: 400;
+  letter-spacing: 0.0357142857rem;
+}
+
+h1, .h1 {
+  margin-bottom: 1.6rem;
+  font-size: 2.22rem;
+}
+
+h2, .h2 {
+  font-size: 2.22rem;
+}
+
+h3, .h3, h4, .h4 {
+  font-size: 1.4rem;
+  letter-spacing: 0;
+}
+
+h3.subheader, .h3.subheader, h4.subheader, .h4.subheader {
+  font-size: 1.2rem;
+  letter-spacing: 0.2857142857rem;
+  text-transform: uppercase;
+}
+
+.brand-lockup { font-size: 1rem; }
+.top-nav-link { font-size: 0.875rem; }
+.top-nav-link > span { font-size: 0.75rem; }
+.profile-link { font-size: 0.875rem; }
+.avatar-chip { font-size: 0.75rem; }
+.site-footer { font-size: 0.8125rem; }
+.eyebrow { font-size: 0.6875rem; }
+.calibration-intro h1 {
+  margin: 1.375rem 0 0.875rem;
+  font-size: clamp(2.22rem, 5vw, 3.25rem);
+}
+.calibration-intro > p { font-size: 1rem; }
+.editorial-note p { font-size: 0.875rem; }
+.wizard-topline { font-size: 0.6875rem; }
+.wizard-step { font-size: 0.75rem; }
+.wizard-step > span:first-child { font-size: 0.6875rem; }
+.wizard-heading h2 { font-size: 1.5rem; }
+.wizard-heading p { font-size: 0.875rem; }
+.field-label { font-size: 0.875rem; }
+.field-label > span { font-size: 0.6875rem; }
+.upload-title { font-size: 0.875rem; }
+.upload-caption, .upload-browse { font-size: 0.75rem; }
+.input-shell > span { font-size: 0.75rem; }
+.input-shell input { font-size: 0.875rem; }
+.field-hint { font-size: 0.75rem; }
+.choice-chip { font-size: 0.8125rem; }
+.selection-card { font-size: 0.8125rem; }
+.action-button { font-size: 0.8125rem; }
+.back-link, .skip-link { font-size: 0.8125rem; }
+.privacy-note { font-size: 0.75rem; }
+.form-error { font-size: 0.8125rem; }
+.stat-label, .stat-foot { font-size: 0.8125rem; }
+.stat-value { font-size: 1.125rem; }
+.stat-sub { font-size: 0.8125rem; }
+.company-mark { font-size: 1.0625rem; }
+.featured-pill { font-size: 0.6875rem; }
+.skill-pill { font-size: 0.75rem; }
+.fit-meter { font-size: 0.75rem; }
+.match-ring span { font-size: 0.875rem; }
+.match-ring small { font-size: 0.6875rem; }
+.empty-state { font-size: 0.875rem; }
+.step-number { font-size: 0.75rem; }
+.document-tab { font-size: 0.8125rem; }
+.copy-button { font-size: 0.75rem; }
+.resume-section h4 { font-size: 0.75rem; }
+.resume-role, .resume-role strong { font-size: 0.8125rem; }
+.resume-role > div > span, .resume-role li, .resume-role p { font-size: 0.75rem; }
+.evidence-badge { font-size: 0.6875rem; }
+.document-footnote { font-size: 0.75rem; }
+.cover-letter { font-size: 0.9375rem; }
+.screening-answer { font-size: 0.8125rem; }
+
+@media screen and (max-width: 480px) {
+  h1, .h1, h2, .h2 { font-size: 1.722rem; }
+  .calibration-intro h1 { font-size: 1.9rem; }
 }
 
 @media (max-width: 640px) {
-  .mobile-nav .top-nav-link { font-size: 0.625rem; }
-  .site-footer { font-size: 0.5625rem; }
+  .mobile-nav .top-nav-link { font-size: 0.8125rem; }
+  .site-footer { font-size: 0.75rem; }
 }
