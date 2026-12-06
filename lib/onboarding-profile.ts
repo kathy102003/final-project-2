@@ -1,22 +1,12 @@
-import 'server-only'
+import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
+import { getAuthSession } from '@/lib/auth-session'
 import { getDb } from '@/lib/db'
 import { onboardingProfiles } from '@/lib/db/schema'
-import { getOnboardingSessionId } from '@/lib/onboarding-session'
 
 export async function getOnboardingProfile() {
-  const userId = await getOnboardingSessionId()
-
-  if (!userId) {
-    return null
-  }
-
-  const db = getDb()
-  const [profile] = await db
-    .select({ answers: onboardingProfiles.answers })
-    .from(onboardingProfiles)
-    .where(eq(onboardingProfiles.userId, userId))
-    .limit(1)
-
+  const account = await getAuthSession()
+  if (!account) return null
+  const [profile] = await getDb().select({ answers: onboardingProfiles.answers }).from(onboardingProfiles).where(eq(onboardingProfiles.userId, account.id)).limit(1)
   return profile?.answers ?? null
 }
