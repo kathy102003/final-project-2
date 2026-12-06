@@ -1,0 +1,63 @@
+/*
+ * Keep typography relative to the browser's root font size. At the default
+ * 16px root this preserves the existing design scale, while respecting users'
+ * browser font-size preferences and zoom settings.
+ */
+.brand-lockup { font-size: 1rem; }
+.top-nav-link { font-size: 0.6875rem; }
+.top-nav-link > span { font-size: 0.625rem; }
+.profile-link { font-size: 0.6875rem; }
+.avatar-chip { font-size: 0.625rem; }
+.site-footer { font-size: 0.6875rem; }
+.eyebrow { font-size: 0.5625rem; }
+.calibration-intro h1 { font-size: clamp(2.375rem, 5vw, 3.625rem); }
+.calibration-intro > p { font-size: 0.875rem; }
+.editorial-note p { font-size: 0.6875rem; }
+.wizard-topline { font-size: 0.5625rem; }
+.wizard-step { font-size: 0.5625rem; }
+.wizard-step > span:first-child { font-size: 0.5rem; }
+.wizard-heading h2 { font-size: 1.5rem; }
+.wizard-heading p { font-size: 0.6875rem; }
+.field-label { font-size: 0.6875rem; }
+.field-label > span { font-size: 0.5rem; }
+.upload-title { font-size: 0.6875rem; }
+.upload-caption, .upload-browse { font-size: 0.5625rem; }
+.input-shell > span { font-size: 0.625rem; }
+.input-shell input { font-size: 0.6875rem; }
+.field-hint { font-size: 0.5625rem; }
+.choice-chip { font-size: 0.625rem; }
+.selection-card { font-size: 0.625rem; }
+.action-button { font-size: 0.625rem; }
+.back-link, .skip-link { font-size: 0.625rem; }
+.privacy-note { font-size: 0.5625rem; }
+.form-error { font-size: 0.625rem; }
+.stat-label, .stat-foot { font-size: 0.6875rem; }
+.stat-value { font-size: 1rem; }
+.stat-sub { font-size: 0.6875rem; }
+.company-mark { font-size: 1.0625rem; }
+.featured-pill { font-size: 0.5rem; }
+.skill-pill { font-size: 0.5625rem; }
+.fit-meter { font-size: 0.5625rem; }
+.match-ring span { font-size: 0.75rem; }
+.match-ring small { font-size: 0.5rem; }
+.empty-state { font-size: 0.75rem; }
+.step-number { font-size: 0.625rem; }
+.document-tab { font-size: 0.625rem; }
+.copy-button { font-size: 0.5625rem; }
+.resume-section h4 { font-size: 0.5625rem; }
+.resume-role, .resume-role strong { font-size: 0.625rem; }
+.resume-role > div > span, .resume-role li { font-size: 0.5625rem; }
+.resume-role p { font-size: 0.5625rem; }
+.evidence-badge { font-size: 0.5rem; }
+.document-footnote { font-size: 0.625rem; }
+.cover-letter { font-size: 0.6875rem; }
+.screening-answer { font-size: 0.625rem; }
+
+@media (max-width: 900px) {
+  .calibration-intro h1 { font-size: 2.6875rem; }
+}
+
+@media (max-width: 640px) {
+  .mobile-nav .top-nav-link { font-size: 0.625rem; }
+  .site-footer { font-size: 0.5625rem; }
+}
