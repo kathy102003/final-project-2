@@ -14,6 +14,23 @@ const globalForDb = globalThis as typeof globalThis & {
   onboardingDb?: Database
 }
 
+function getPool(connectionString: string) {
+  const caCertificate = process.env.DATABASE_CA_CERT?.replace(/\\n/g, '\n')
+  if (!caCertificate) return new Pool({ connectionString })
+
+  // When supplying a CA explicitly, remove connection-string SSL flags that
+  // would otherwise override node-postgres's verified TLS configuration.
+  const parsedUrl = new URL(connectionString)
+  for (const option of ['sslmode', 'sslrootcert', 'sslcert', 'sslkey']) {
+    parsedUrl.searchParams.delete(option)
+  }
+
+  return new Pool({
+    connectionString: parsedUrl.toString(),
+    ssl: { ca: caCertificate, rejectUnauthorized: true },
+  })
+}
+
 export function getDb(): Database {
   if (globalForDb.onboardingDb) {
     return globalForDb.onboardingDb
@@ -25,7 +42,7 @@ export function getDb(): Database {
     throw new Error('DATABASE_URL is required to save onboarding profiles.')
   }
 
-  const pool = globalForDb.onboardingPool ?? new Pool({ connectionString })
+  const pool = globalForDb.onboardingPool ?? getPool(connectionString)
   globalForDb.onboardingPool = pool
   globalForDb.onboardingDb = createDatabase(pool)
 
