@@ -1,8 +1,18 @@
 import { AppShell } from '@/components/vettedstack/app-shell'
-import { OnboardingView } from '@/components/vettedstack/onboarding-view'
-import { getOnboardingProfile } from '@/lib/onboarding-profile'
+import { CalibrationWorkspace } from '@/components/vettedstack/calibration-workspace'
+import { getAuthSession } from '@/lib/auth-session'
+import { listUserProfiles } from '@/lib/calibration-profiles'
 
 export default async function HomePage() {
-  const initialProfile = await getOnboardingProfile()
-  return <AppShell active="/"><OnboardingView initialProfile={initialProfile} /></AppShell>
+  const account = await getAuthSession()
+  const profiles = account ? await listUserProfiles(account.id) : []
+
+  return (
+    <AppShell active="/">
+      <CalibrationWorkspace
+        isSignedIn={Boolean(account)}
+        initialProfiles={profiles}
+      />
+    </AppShell>
+  )
 }

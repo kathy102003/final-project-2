@@ -34,7 +34,17 @@ type ParsedResumeResponse = {
   error?: string
 }
 
-export function OnboardingView({ initialProfile }: { initialProfile: OnboardingAnswers | null }) {
+export function OnboardingView({
+  initialProfile,
+  onComplete,
+  onCancel,
+  submitLabel = 'Find my job matches',
+}: {
+  initialProfile: OnboardingAnswers | null
+  onComplete?: (answers: OnboardingAnswers) => Promise<void> | void
+  onCancel?: () => void
+  submitLabel?: string
+}) {
   const router = useRouter()
   const uploadRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState(0)
@@ -142,8 +152,13 @@ export function OnboardingView({ initialProfile }: { initialProfile: OnboardingA
       if (typeof window !== 'undefined') {
         window.sessionStorage.setItem('vettedstack_guest_calibration', JSON.stringify(calibrationPayload))
       }
+      if (onComplete) {
+        await onComplete(calibrationPayload)
+        setBusy(false)
+        return
+      }
       await saveOnboardingProfile(calibrationPayload)
-      router.push('/jobs')
+      router.push('/')
     } catch {
       setError('We couldn’t save your calibration just yet. Please try again.')
       setBusy(false)
@@ -183,6 +198,15 @@ export function OnboardingView({ initialProfile }: { initialProfile: OnboardingA
       </div>
 
       <section className="calibration-card" aria-labelledby="calibration-heading">
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="mb-4 inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245] hover:text-[#181715]"
+          >
+            ← Back to role ledger
+          </button>
+        )}
         <div className="wizard-topline"><span>YOUR CALIBRATION</span><span>0{step + 1} <span className="muted">/ 04</span></span></div>
         <div className="progress-track" aria-label={`Step ${step + 1} of 4`}><span style={{ width: `${((step + 1) / 4) * 100}%` }} /></div>
         <nav className="wizard-steps" aria-label="Calibration progress">{steps.map((label, index) => <div key={label} className={`wizard-step ${index === step ? 'is-current' : ''} ${index < step ? 'is-complete' : ''}`}><span>{index < step ? <Check size={12} /> : `0${index + 1}`}</span><span className="wizard-step-label">{label}</span></div>)}</nav>
@@ -261,7 +285,7 @@ export function OnboardingView({ initialProfile }: { initialProfile: OnboardingA
         {step === 3 && <div className="wizard-fields"><fieldset><legend className="field-label">Employment type <span>CHOOSE ANY</span></legend><div className="selection-grid">{employmentTypeOptions.map((item) => <button key={item} type="button" onClick={() => toggle(item, employmentTypes, setEmploymentTypes)} aria-pressed={employmentTypes.includes(item)} className={`selection-card ${employmentTypes.includes(item) ? 'selection-card-active' : ''}`}><BriefcaseBusiness size={17} /><span>{item}</span>{employmentTypes.includes(item) && <Check size={15} className="ml-auto" />}</button>)}</div></fieldset><fieldset><legend className="field-label">Work arrangement</legend><div className="selection-grid">{workStyles.map((item) => toggleCard(item, workStyle, setWorkStyle, item === 'Remote' ? Laptop : item === 'Hybrid' ? MapPin : Target))}</div></fieldset><fieldset><legend className="field-label">Company size</legend><div className="selection-grid">{companySizes.map((item) => toggleCard(item, companySize, setCompanySize, Users))}</div></fieldset></div>}
 
         {error && <p role="alert" className="form-error">{error}</p>}
-        <div className="wizard-footer"><button type="button" className="back-link" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0 || busy || parsing}>Back</button><div className="wizard-actions"><button type="button" className="skip-link" onClick={skip} disabled={busy || parsing}>Skip this step <span aria-hidden="true">→</span></button>{step < 3 ? <Button type="button" disabled={parsing} onClick={() => setStep((current) => Math.min(3, current + 1))} className="action-button">Continue <ArrowRight data-icon="inline-end" /></Button> : <Button type="button" onClick={() => void finish()} disabled={busy || parsing} className="action-button">{busy ? 'Saving…' : 'Find my job matches'} {!busy && <ArrowRight data-icon="inline-end" />}</Button>}</div></div>
+        <div className="wizard-footer"><button type="button" className="back-link" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0 || busy || parsing}>Back</button><div className="wizard-actions"><button type="button" className="skip-link" onClick={skip} disabled={busy || parsing}>Skip this step <span aria-hidden="true">→</span></button>{step < 3 ? <Button type="button" disabled={parsing} onClick={() => setStep((current) => Math.min(3, current + 1))} className="action-button">Continue <ArrowRight data-icon="inline-end" /></Button> : <Button type="button" onClick={() => void finish()} disabled={busy || parsing} className="action-button">{busy ? 'Loading matches…' : submitLabel} {!busy && <ArrowRight data-icon="inline-end" />}</Button>}</div></div>
         <p className="privacy-note"><BadgeCheck size={13} /> Your profile stays private and editable.</p>
       </section>
       <Link href="/jobs" className="calibration-footlink">Already calibrated? <span>Explore job matches <ArrowRight size={13} /></span></Link>
