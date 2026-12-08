@@ -18,11 +18,10 @@ type RepoItem = {
 
 type AuditResult = {
   auditId?: string | null
-  auditMode: 'repository' | 'profile'
-  targetLabel: string
-  targetUrl: string
+  targetLabel?: string
+  targetUrl?: string
   targetRole: string
-  estimatedLoc: number
+  estimatedLoc?: number
   profile: { login: string; name: string | null; html_url: string; bio: string | null; followers: number }
   repositoryCount: number
   repositories: RepoItem[]
@@ -36,7 +35,7 @@ type AuditResult = {
     whatDemonstrates: string[]
     seniorityGap: string
     portfolioSummary: string
-    projectPotential: null | {
+    projectPotential?: null | {
       topRepository: string | null
       score: number
       reasoning: string
@@ -53,7 +52,6 @@ type SavedAudit = {
   targetLabel: string
   targetUrl: string
   targetRole: string
-  auditMode: string
   createdAt: string
   result: AuditResult
 }
@@ -66,7 +64,6 @@ export function SprintView({
   initialTargetRole?: string
 }) {
   const [profile, setProfile] = useState(initialHandle)
-  const [repoUrl, setRepoUrl] = useState('')
   const [targetRole, setTargetRole] = useState(initialTargetRole)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -92,8 +89,8 @@ export function SprintView({
     void loadSavedAudits()
   }, [])
 
-  async function executeAudit(overrideRepoUrl?: string) {
-    const activeRepo = typeof overrideRepoUrl === 'string' ? overrideRepoUrl : repoUrl
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     setLoading(true)
     setError('')
     try {
@@ -102,35 +99,24 @@ export function SprintView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           profile: profile.trim(),
-          repoUrl: activeRepo.trim(),
           targetRole: targetRole.trim(),
         }),
       })
       const payload = (await response.json()) as AuditResult & { error?: string }
-      if (!response.ok) throw new Error(payload.error || 'The GitHub Depth Audit failed.')
+      if (!response.ok) throw new Error(payload.error || 'The GitHub profile audit failed.')
       setResult(payload)
       void loadSavedAudits()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The GitHub Depth Audit failed.')
+      setError(caught instanceof Error ? caught.message : 'The GitHub profile audit failed.')
     } finally {
       setLoading(false)
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    void executeAudit()
-  }
-
-  function auditSpecificRepo(fullNameOrUrl: string) {
-    const url = fullNameOrUrl.startsWith('http') ? fullNameOrUrl : `https://github.com/${fullNameOrUrl}`
-    setRepoUrl(url)
-    void executeAudit(url)
-  }
-
   const report = result?.report
-  const displayTitle = result?.targetLabel || result?.profile?.name || result?.profile?.login || ''
-  const displayLink = (result?.targetUrl || result?.profile?.html_url || '').replace(/^https?:\/\//, '')
+  const displayTitle = result?.profile?.name || result?.profile?.login || result?.targetLabel || ''
+  const profileUrl = result?.profile?.html_url || result?.targetUrl || ''
+  const displayLink = profileUrl.replace(/^https?:\/\//, '')
 
   return (
     <main className="mx-auto max-w-6xl pb-12">
@@ -138,66 +124,48 @@ export function SprintView({
         <p className="eyebrow">SECTION II · CODE DEPTH VERIFICATION</p>
         <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">GitHub Depth Audit</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-[#5C554C]">
-          Inspect a specific repository or your complete public GitHub inventory for genuine architectural depth against your target role.
+          Crawl every public repository on a GitHub profile, sample source code for architectural depth, and rank the strongest centerpiece project for your target role.
         </p>
       </header>
 
       <section className="border border-[#C8BC9F] bg-[#FCFBF8] p-5 sm:p-6">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid items-end gap-3 sm:grid-cols-[200px_1fr_auto]">
-            <label className="block">
-              <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                GITHUB HANDLE
-              </span>
-              <input
-                id="github-profile"
-                value={profile}
-                onChange={(event) => setProfile(event.target.value)}
-                placeholder="jvance-dev"
-                className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
-              />
-            </label>
+        <form onSubmit={handleSubmit} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <label className="block">
+            <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+              GITHUB PROFILE
+            </span>
+            <input
+              id="github-profile"
+              value={profile}
+              onChange={(event) => setProfile(event.target.value)}
+              placeholder="github.com/username or username"
+              required
+              className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+            />
+          </label>
 
-            <label className="block">
-              <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                ADD REPOSITORY URL TO AUDIT
-              </span>
-              <input
-                id="github-repo-url"
-                value={repoUrl}
-                onChange={(event) => setRepoUrl(event.target.value)}
-                placeholder="https://github.com/jvance-dev/stream-router"
-                className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
-              />
-            </label>
+          <label className="block">
+            <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+              TARGET ROLE
+            </span>
+            <input
+              id="github-target-role"
+              value={targetRole}
+              onChange={(event) => setTargetRole(event.target.value)}
+              placeholder="e.g. Backend & Distributed Systems"
+              maxLength={120}
+              className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+            />
+          </label>
 
-            <button
-              type="submit"
-              disabled={loading || (!profile.trim() && !repoUrl.trim())}
-              className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading && <LoaderCircle size={13} className="animate-spin" />}
-              {loading ? 'AUDITING…' : 'RUN DEPTH AUDIT'}
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-[#E5DEC9] pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <label className="flex flex-1 items-center gap-3">
-              <span className="shrink-0 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                TARGET ROLE
-              </span>
-              <input
-                value={targetRole}
-                onChange={(event) => setTargetRole(event.target.value)}
-                placeholder="e.g. Backend & Distributed Systems"
-                maxLength={120}
-                className="w-full max-w-md border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-1.5 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
-              />
-            </label>
-            <p className="text-[11px] text-[#6B6358]">
-              Leave repository URL blank to audit your entire public GitHub profile.
-            </p>
-          </div>
+          <button
+            type="submit"
+            disabled={loading || !profile.trim()}
+            className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading && <LoaderCircle size={13} className="animate-spin" />}
+            {loading ? 'AUDITING…' : 'RUN PROFILE AUDIT'}
+          </button>
         </form>
 
         {error && (
@@ -213,7 +181,7 @@ export function SprintView({
             SAVED AUDITS
           </span>
           {savedAudits.map((item) => {
-            const isSelected = result?.targetUrl === item.targetUrl && result?.generatedAt === item.result?.generatedAt
+            const isSelected = result?.profile?.html_url === item.targetUrl && result?.generatedAt === item.result?.generatedAt
             return (
               <button
                 key={item.id}
@@ -225,7 +193,7 @@ export function SprintView({
                     : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245] hover:text-[#181715]'
                 }`}
               >
-                {item.targetLabel} · {item.result?.report?.architecturalDepth ?? 0}/100
+                @{item.targetLabel} · {item.result?.report?.architecturalDepth ?? 0}/100
               </button>
             )
           })}
@@ -235,9 +203,9 @@ export function SprintView({
       {!result && !loading && (
         <div className="mt-6 border border-dashed border-[#C8BC9F] bg-[#FCFBF8] px-6 py-12 text-center">
           <FolderGit2 size={22} className="mx-auto text-[#8C7245]" />
-          <p className="mt-3 font-serif text-2xl text-[#181715]">Ready to inspect real code evidence</p>
+          <p className="mt-3 font-serif text-2xl text-[#181715]">Ready to audit a GitHub profile</p>
           <p className="mx-auto mt-1.5 max-w-lg text-xs leading-6 text-[#5C554C]">
-            Enter a GitHub handle to rank your strongest centerpiece project across all public repos, or paste a repository URL for a direct architectural depth audit.
+            Enter a GitHub username or profile URL above to crawl all public repositories, evaluate real architectural depth, and identify your strongest project for your target role.
           </p>
         </div>
       )}
@@ -248,12 +216,12 @@ export function SprintView({
           <div className="flex flex-wrap items-start justify-between gap-6 border-b border-[#E5DEC9] pb-6">
             <div>
               <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                {report.language.toUpperCase()} · {Number(result.estimatedLoc || 0).toLocaleString()} LOC
-                {result.auditMode === 'profile' ? ` · ${result.repositoryCount} REPOS` : ''}
+                {report.language.toUpperCase()} · {result.repositoryCount} PUBLIC REPOS
+                {result.estimatedLoc ? ` · ${Number(result.estimatedLoc).toLocaleString()} LOC SAMPLED` : ''}
               </p>
               <h2 className="mt-1.5 font-serif text-4xl font-normal text-[#181715]">{displayTitle}</h2>
               <a
-                href={result.targetUrl || result.profile.html_url}
+                href={profileUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="mt-1 inline-flex items-center gap-1 text-xs text-[#6B6358] hover:text-[#181715]"
@@ -282,9 +250,9 @@ export function SprintView({
           <div className="grid gap-8 border-b border-[#E5DEC9] py-7 lg:grid-cols-2">
             <div>
               <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                WHAT YOUR CODE DEMONSTRATES
+                WHAT YOUR PORTFOLIO DEMONSTRATES
               </p>
-              {result.auditMode === 'profile' && report.portfolioSummary && (
+              {report.portfolioSummary && (
                 <p className="mt-3 text-sm leading-7 text-[#4A443C]">{report.portfolioSummary}</p>
               )}
               {report.whatDemonstrates.length > 0 && (
@@ -304,8 +272,48 @@ export function SprintView({
             </div>
           </div>
 
+          {/* Centerpiece Ranking */}
+          {report.projectPotential?.topRepository && (
+            <div className="border-b border-[#E5DEC9] py-7">
+              <div className="border border-[#BFA97E] bg-[#F7F4EC] p-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                      HIGHEST-POTENTIAL PROJECT · {report.projectPotential.roleFit.toUpperCase()}
+                    </p>
+                    <a
+                      href={`https://github.com/${report.projectPotential.topRepository}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1.5 inline-flex items-center gap-1.5 font-serif text-2xl text-[#181715] hover:underline"
+                    >
+                      {report.projectPotential.topRepository} <ArrowUpRight size={16} />
+                    </a>
+                    <p className="mt-2 max-w-3xl text-xs leading-6 text-[#5C554C]">
+                      {report.projectPotential.reasoning}
+                    </p>
+                  </div>
+                  <span className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 font-serif text-lg text-[#181715]">
+                    {report.projectPotential.score} / 100 POTENTIAL
+                  </span>
+                </div>
+
+                {report.projectPotential.roadmap.length > 0 && (
+                  <div className="mt-4 grid gap-3 border-t border-[#DCD4C3] pt-4 md:grid-cols-3">
+                    {report.projectPotential.roadmap.map((step, index) => (
+                      <div key={index} className="border border-[#DCD4C3] bg-[#FCFBF8] p-4">
+                        <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">{step.title}</p>
+                        <p className="mt-1 text-xs leading-5 text-[#5C554C]">{step.detail}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* 3-Column Recommended Upgrades */}
-          <div className="pt-7">
+          <div className="border-b border-[#E5DEC9] py-7">
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
               RECOMMENDED ARCHITECTURAL UPGRADES TO CLOSE GAP
             </p>
@@ -324,50 +332,9 @@ export function SprintView({
             </div>
           </div>
 
-          {/* Profile Mode Extras: Centerpiece Ranking + Repository Inventory */}
-          {report.projectPotential?.topRepository && (
-            <div className="mt-8 border border-[#BFA97E] bg-[#F7F4EC] p-6">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                    CENTERPIECE PROJECT POTENTIAL · {report.projectPotential.roleFit.toUpperCase()}
-                  </p>
-                  <h3 className="mt-1.5 font-serif text-2xl text-[#181715]">
-                    {report.projectPotential.topRepository}
-                  </h3>
-                  <p className="mt-2 max-w-3xl text-xs leading-6 text-[#5C554C]">
-                    {report.projectPotential.reasoning}
-                  </p>
-                </div>
-                <div className="flex flex-col items-end gap-2">
-                  <span className="border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1 font-serif text-lg text-[#181715]">
-                    {report.projectPotential.score} / 100 POTENTIAL
-                  </span>
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => auditSpecificRepo(report.projectPotential!.topRepository!)}
-                    className="border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-60"
-                  >
-                    DEEP-AUDIT THIS REPO
-                  </button>
-                </div>
-              </div>
-              {report.projectPotential.roadmap.length > 0 && (
-                <div className="mt-4 grid gap-3 border-t border-[#DCD4C3] pt-4 md:grid-cols-3">
-                  {report.projectPotential.roadmap.map((step, index) => (
-                    <div key={index} className="border border-[#DCD4C3] bg-[#FCFBF8] p-4">
-                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">{step.title}</p>
-                      <p className="mt-1 text-xs leading-5 text-[#5C554C]">{step.detail}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {result.auditMode === 'profile' && result.repositories.length > 0 && (
-            <div className="mt-8 border-t border-[#E5DEC9] pt-7">
+          {/* Public Repository Inventory */}
+          {result.repositories.length > 0 && (
+            <div className="pt-7">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
@@ -406,9 +373,9 @@ export function SprintView({
                         href={repo.html_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm font-medium text-[#181715] hover:underline"
+                        className="inline-flex items-center gap-1 text-sm font-medium text-[#181715] hover:underline"
                       >
-                        {repo.name}
+                        {repo.name} <ArrowUpRight size={12} />
                       </a>
                       <p className="mt-0.5 truncate text-xs text-[#5C554C]">
                         {repo.description || repo.language || 'No description'}
@@ -417,17 +384,7 @@ export function SprintView({
                     <div className="flex shrink-0 items-center gap-3 text-xs text-[#6B6358]">
                       <span>{repo.language || '—'}</span>
                       <span>★ {repo.stargazers_count}</span>
-                      {repo.fork && <span className="uppercase tracking-wider text-[10px]">Fork</span>}
-                      {!repo.fork && (
-                        <button
-                          type="button"
-                          disabled={loading}
-                          onClick={() => auditSpecificRepo(repo.html_url)}
-                          className="border border-[#C8BC9F] bg-[#FCFBF8] px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#181715] hover:border-[#181715] hover:bg-[#181715] hover:text-[#F6F3EC] disabled:opacity-50"
-                        >
-                          AUDIT REPO
-                        </button>
-                      )}
+                      {repo.fork && <span className="text-[10px] uppercase tracking-wider">Fork</span>}
                     </div>
                   </div>
                 ))}
