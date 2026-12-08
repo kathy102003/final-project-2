@@ -16,28 +16,25 @@ type RepoItem = {
   archived: boolean
 }
 
-type RepoPreview = {
-  path: string
-  excerpt: string
-}
-
-type RepoImprovement = {
-  title: string
-  detail: string
-}
-
 type RankedRepo = {
   fullName: string
   score: number
   roleFit: string
   reason: string
-  contentSummary?: string
   topUpgrade: string
-  improvements?: RepoImprovement[]
-  codeSampled?: boolean
-  totalFiles?: number
-  paths?: string[]
-  previews?: RepoPreview[]
+}
+
+type RepoDossier = {
+  fullName: string
+  name: string
+  htmlUrl: string
+  language: string
+  estimatedLoc: number
+  keywordMatch: number
+  architecturalDepth: number
+  whatDemonstrates: string
+  seniorityGap: string
+  upgrades: string[]
 }
 
 type AuditResult = {
@@ -81,6 +78,80 @@ type SavedAudit = {
   result: AuditResult
 }
 
+function RepoDossierCard({ dossier }: { dossier: RepoDossier }) {
+  const cleanUrl = dossier.htmlUrl.replace(/^https?:\/\//, '')
+
+  return (
+    <div className="border border-[#C8BC9F] bg-[#FCFBF8] p-6 sm:p-8">
+      <div className="flex flex-wrap items-start justify-between gap-6 border-b border-[#E5DEC9] pb-6">
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+            {dossier.language.toUpperCase()} · {Number(dossier.estimatedLoc || 0).toLocaleString()} LOC
+          </p>
+          <h4 className="mt-1.5 font-serif text-3xl font-normal text-[#181715] sm:text-4xl">
+            {dossier.name}
+          </h4>
+          <a
+            href={dossier.htmlUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 inline-flex items-center gap-1 text-xs text-[#6B6358] hover:text-[#181715]"
+          >
+            {cleanUrl} <ArrowUpRight size={12} />
+          </a>
+        </div>
+
+        <div className="flex flex-wrap gap-3">
+          <div className="border border-[#DCD4C3] bg-[#F7F4EC] px-5 py-3.5 text-right">
+            <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">SURFACE SIGNAL</p>
+            <p className="mt-1 font-serif text-xl uppercase tracking-[0.04em] text-[#181715]">
+              {dossier.keywordMatch}% KEYWORD MATCH
+            </p>
+          </div>
+          <div className="border border-[#BFA97E] bg-[#FCFBF8] px-5 py-3.5 text-right">
+            <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">ARCHITECTURAL DEPTH</p>
+            <p className="mt-1 font-serif text-xl uppercase tracking-[0.04em] text-[#181715]">
+              {dossier.architecturalDepth} / 100 DEPTH
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-8 border-b border-[#E5DEC9] py-7 lg:grid-cols-2">
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+            WHAT YOUR CODE DEMONSTRATES
+          </p>
+          <p className="mt-3 text-sm leading-7 text-[#181715]">{dossier.whatDemonstrates}</p>
+        </div>
+
+        <div className="border-l-2 border-[#8B4A2B] bg-[#F4F0E7] px-6 py-5">
+          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8B4A2B]">
+            SENIORITY &amp; ROLE CREDIBILITY GAP
+          </p>
+          <p className="mt-3 text-sm leading-7 text-[#4A443C]">{dossier.seniorityGap}</p>
+        </div>
+      </div>
+
+      <div className="pt-7">
+        <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+          RECOMMENDED ARCHITECTURAL UPGRADES TO CLOSE GAP
+        </p>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          {dossier.upgrades.slice(0, 3).map((upgrade, index) => (
+            <div key={index} className="border border-[#DCD4C3] bg-[#F8F5EE] p-5">
+              <span className="font-serif text-sm text-[#8C7245]">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <p className="mt-2 text-xs leading-6 text-[#4A443C]">{upgrade}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function SprintView({
   initialHandle = '',
   initialTargetRole = '',
@@ -94,11 +165,10 @@ export function SprintView({
   const [error, setError] = useState('')
   const [result, setResult] = useState<AuditResult | null>(null)
   const [savedAudits, setSavedAudits] = useState<SavedAudit[]>([])
-  const [expandedRepo, setExpandedRepo] = useState<string | null>(null)
-  const [repoCache, setRepoCache] = useState<Record<string, Partial<RankedRepo>>>({})
+  const [selectedRepoKey, setSelectedRepoKey] = useState<string | null>(null)
+  const [dossierCache, setDossierCache] = useState<Record<string, RepoDossier>>({})
   const [loadingRepo, setLoadingRepo] = useState<string | null>(null)
   const [repoError, setRepoError] = useState('')
-  const [activePreviewPath, setActivePreviewPath] = useState<Record<string, string>>({})
 
   async function loadSavedAudits() {
     try {
@@ -123,7 +193,7 @@ export function SprintView({
     event.preventDefault()
     setLoading(true)
     setError('')
-    setExpandedRepo(null)
+    setSelectedRepoKey(null)
     setRepoError('')
     try {
       const response = await fetch('/api/github-audit', {
@@ -145,36 +215,34 @@ export function SprintView({
     }
   }
 
-  async function toggleRankedRepo(item: RankedRepo) {
-    if (expandedRepo === item.fullName) {
-      setExpandedRepo(null)
+  async function inspectRepo(rowKey: string, fullName: string) {
+    if (selectedRepoKey === rowKey) {
+      setSelectedRepoKey(null)
       setRepoError('')
       return
     }
-    setExpandedRepo(item.fullName)
+    setSelectedRepoKey(rowKey)
     setRepoError('')
 
-    const cached = repoCache[item.fullName]
-    const hasPreviews = (item.previews && item.previews.length > 0) || (cached?.previews && cached.previews.length > 0)
-    if (hasPreviews || cached) return
+    if (dossierCache[fullName]) return
 
-    setLoadingRepo(item.fullName)
+    setLoadingRepo(fullName)
     try {
       const response = await fetch('/api/github-audit/repo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fullName: item.fullName,
+          fullName,
           targetRole: result?.targetRole || targetRole.trim(),
         }),
       })
-      const payload = (await response.json()) as Partial<RankedRepo> & { error?: string }
-      if (!response.ok) throw new Error(payload.error || 'Could not inspect this repository.')
-      setRepoCache((current) => ({ ...current, [item.fullName]: payload }))
+      const payload = (await response.json()) as RepoDossier & { error?: string }
+      if (!response.ok) throw new Error(payload.error || 'Could not audit this repository.')
+      setDossierCache((current) => ({ ...current, [fullName]: payload }))
     } catch (caught) {
-      setRepoError(caught instanceof Error ? caught.message : 'Could not inspect this repository.')
+      setRepoError(caught instanceof Error ? caught.message : 'Could not audit this repository.')
     } finally {
-      setLoadingRepo((current) => (current === item.fullName ? null : current))
+      setLoadingRepo((current) => (current === fullName ? null : current))
     }
   }
 
@@ -189,13 +257,36 @@ export function SprintView({
   const repoLookup = new Map((result?.repositories ?? []).map((repo) => [repo.full_name, repo]))
   const sampledSet = new Set(result?.codeEvidenceRepositories ?? [])
 
+  function renderExpandedDossier(rowKey: string, fullName: string, repoShortName: string) {
+    if (selectedRepoKey !== rowKey) return null
+    const dossier = dossierCache[fullName]
+    const isLoadingThis = loadingRepo === fullName
+
+    return (
+      <div className="border-t border-[#DCD4C3] bg-[#F2EDE3] p-4 sm:p-6">
+        {isLoadingThis && (
+          <div className="flex items-center gap-2.5 border border-[#C8BC9F] bg-[#FCFBF8] px-5 py-4 text-xs text-[#5C554C]">
+            <LoaderCircle size={14} className="animate-spin text-[#8C7245]" />
+            Auditing <strong className="font-medium text-[#181715]">{repoShortName}</strong> code depth…
+          </div>
+        )}
+        {repoError && !isLoadingThis && !dossier && (
+          <p role="alert" className="border border-[#D6BEA0] bg-[#FBF5EC] px-4 py-3 text-xs text-[#8B4A2B]">
+            {repoError}
+          </p>
+        )}
+        {dossier && <RepoDossierCard dossier={dossier} />}
+      </div>
+    )
+  }
+
   return (
     <main className="mx-auto max-w-6xl pb-12">
       <header className="mb-6">
         <p className="eyebrow">SECTION II · CODE DEPTH VERIFICATION</p>
         <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">GitHub Depth Audit</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-[#5C554C]">
-          Crawl every public repository on a GitHub profile, sample source code for architectural depth, and inspect the top 5 highest-potential repositories for your target role.
+          Crawl every public repository on a GitHub profile, rank the top 5 highest-potential projects, and click any repository to open its code-depth dossier.
         </p>
       </header>
 
@@ -259,7 +350,7 @@ export function SprintView({
                 type="button"
                 onClick={() => {
                   setResult(item.result)
-                  setExpandedRepo(null)
+                  setSelectedRepoKey(null)
                   setRepoError('')
                 }}
                 className={`border px-3 py-1.5 text-xs transition ${
@@ -280,14 +371,14 @@ export function SprintView({
           <FolderGit2 size={22} className="mx-auto text-[#8C7245]" />
           <p className="mt-3 font-serif text-2xl text-[#181715]">Ready to audit a GitHub profile</p>
           <p className="mx-auto mt-1.5 max-w-lg text-xs leading-6 text-[#5C554C]">
-            Enter a GitHub username or profile URL above to crawl all public repositories, evaluate real architectural depth, and rank your top 5 highest-potential projects.
+            Enter a GitHub username or profile URL above to crawl all public repositories, rank the top 5 highest-potential projects, and inspect any repository in depth.
           </p>
         </div>
       )}
 
       {result && report && (
         <article className="mt-6 border border-[#C8BC9F] bg-[#FCFBF8] p-6 sm:p-8">
-          {/* Header Row */}
+          {/* Profile Summary Header */}
           <div className="flex flex-wrap items-start justify-between gap-6 border-b border-[#E5DEC9] pb-6">
             <div>
               <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
@@ -347,90 +438,28 @@ export function SprintView({
             </div>
           </div>
 
-          {/* Top 5 Project Potential Ranking Section */}
+          {/* Top 5 Potential Repositories Ranking */}
           {(topRepoName || rankedRepos.length > 0) && (
             <section className="border-b border-[#E5DEC9] py-7">
               <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                    TOP 5 POTENTIAL REPOSITORIES · CLICK ANY REPO TO INSPECT
+                    TOP 5 POTENTIAL REPOSITORIES · CLICK ANY REPO FOR FULL DEPTH AUDIT
                   </p>
                   <h3 className="mt-1.5 font-serif text-2xl text-[#181715]">
                     Highest-Potential Repositories for {result.targetRole || 'Your Target Role'}
                   </h3>
                 </div>
-                <span className="text-xs text-[#6B6358]">
-                  Click a repository to inspect its files, code previews, and upgrade roadmap
-                </span>
               </div>
 
-              {/* #01 Centerpiece Spotlight Card */}
-              {topRepoName && potential && (
-                <div className="border border-[#BFA97E] bg-[#F7F4EC] p-6">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                          #01 CENTERPIECE CANDIDATE
-                        </span>
-                        <span className="border border-[#C8BC9F] bg-[#FCFBF8] px-2.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#5C554C]">
-                          {potential.roleFit}
-                        </span>
-                      </div>
-                      <a
-                        href={`https://github.com/${topRepoName}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-2 inline-flex items-center gap-1.5 font-serif text-3xl text-[#181715] hover:underline"
-                      >
-                        {topRepoName} <ArrowUpRight size={17} />
-                      </a>
-                    </div>
-
-                    <div className="border border-[#BFA97E] bg-[#FCFBF8] px-4 py-2.5 text-right">
-                      <p className="text-[9px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                        CENTERPIECE SCORE
-                      </p>
-                      <p className="mt-0.5 font-serif text-xl text-[#181715]">
-                        {potential.score} / 100 POTENTIAL
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 h-[3px] w-full bg-[#E6DFD1]">
-                    <div
-                      className="h-full bg-[#181715]"
-                      style={{ width: `${Math.max(4, Math.min(100, potential.score))}%` }}
-                    />
-                  </div>
-
-                  <p className="mt-4 max-w-4xl text-xs leading-6 text-[#4A443C]">
-                    {potential.reasoning}
-                  </p>
-                </div>
-              )}
-
-              {/* Interactive Top 5 Ranked Leaderboard */}
               {rankedRepos.length > 0 && (
-                <div className="mt-5 divide-y divide-[#E5DEC9] border border-[#DCD4C3] bg-[#FCFBF8]">
+                <div className="divide-y divide-[#E5DEC9] border border-[#DCD4C3] bg-[#FCFBF8]">
                   {rankedRepos.map((item, index) => {
                     const meta = repoLookup.get(item.fullName)
-                    const cached = repoCache[item.fullName]
-                    const isExpanded = expandedRepo === item.fullName
-                    const isLoadingThis = loadingRepo === item.fullName
+                    const rowKey = `top:${item.fullName}`
+                    const isExpanded = selectedRepoKey === rowKey
                     const isStrong = item.score >= 75
-
-                    const paths = (cached?.paths && cached.paths.length > 0 ? cached.paths : item.paths) ?? []
-                    const previews = (cached?.previews && cached.previews.length > 0 ? cached.previews : item.previews) ?? []
-                    const totalFiles = cached?.totalFiles ?? item.totalFiles ?? paths.length
-                    const contentSummary = cached?.contentSummary || item.contentSummary || meta?.description || 'Public repository included in profile inventory.'
-                    const improvements = (cached?.improvements && cached.improvements.length > 0
-                      ? cached.improvements
-                      : item.improvements && item.improvements.length > 0
-                        ? item.improvements
-                        : [{ title: 'Highest-leverage upgrade', detail: item.topUpgrade }])
-                    const selectedPath = activePreviewPath[item.fullName] || previews[0]?.path || ''
-                    const selectedPreview = previews.find((p) => p.path === selectedPath) || previews[0]
+                    const shortName = meta?.name || item.fullName.split('/')[1] || item.fullName
 
                     return (
                       <div key={item.fullName}>
@@ -444,12 +473,12 @@ export function SprintView({
                                 <div className="flex flex-wrap items-center gap-2">
                                   <button
                                     type="button"
-                                    onClick={() => void toggleRankedRepo(item)}
+                                    onClick={() => void inspectRepo(rowKey, item.fullName)}
                                     className="text-left font-serif text-xl text-[#181715] hover:underline"
                                   >
-                                    {meta?.name || item.fullName}
+                                    {shortName}
                                   </button>
-                                  {(item.codeSampled || sampledSet.has(item.fullName) || cached?.codeSampled) && (
+                                  {sampledSet.has(item.fullName) && (
                                     <span className="border border-[#C8BC9F] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
                                       CODE SAMPLED
                                     </span>
@@ -472,7 +501,7 @@ export function SprintView({
                               </span>
                               <button
                                 type="button"
-                                onClick={() => void toggleRankedRepo(item)}
+                                onClick={() => void inspectRepo(rowKey, item.fullName)}
                                 aria-expanded={isExpanded}
                                 className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] transition ${
                                   isExpanded
@@ -480,7 +509,7 @@ export function SprintView({
                                     : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
                                 }`}
                               >
-                                {isExpanded ? 'HIDE DETAILS' : 'INSPECT REPO & IMPROVEMENTS'}
+                                {isExpanded ? 'CLOSE' : 'VIEW DEPTH AUDIT'}
                                 {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                               </button>
                             </div>
@@ -501,126 +530,7 @@ export function SprintView({
                           </p>
                         </div>
 
-                        {isExpanded && (
-                          <div className="border-t border-[#DCD4C3] bg-[#F7F4EC] p-6">
-                            {isLoadingThis && (
-                              <div className="mb-4 flex items-center gap-2 border border-[#DCD4C3] bg-[#FCFBF8] px-4 py-3 text-xs text-[#5C554C]">
-                                <LoaderCircle size={14} className="animate-spin text-[#8C7245]" />
-                                Inspecting repository files and generating targeted improvements…
-                              </div>
-                            )}
-
-                            {repoError && isExpanded && !isLoadingThis && (
-                              <p role="alert" className="mb-4 border border-[#D6BEA0] bg-[#FBF5EC] px-4 py-3 text-xs text-[#8B4A2B]">
-                                {repoError}
-                              </p>
-                            )}
-
-                            <div className="grid gap-6 lg:grid-cols-2">
-                              {/* Left Column: Repo Contents */}
-                              <div className="space-y-4">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                                    WHAT THIS REPO CONTAINS
-                                  </p>
-                                  <a
-                                    href={meta?.html_url || `https://github.com/${item.fullName}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:underline"
-                                  >
-                                    OPEN ON GITHUB <ArrowUpRight size={11} />
-                                  </a>
-                                </div>
-
-                                <p className="text-xs leading-6 text-[#181715]">{contentSummary}</p>
-
-                                {paths.length > 0 && (
-                                  <div>
-                                    <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                                      REPOSITORY FILES ({totalFiles} FILES)
-                                    </p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {paths.map((path) => (
-                                        <span
-                                          key={path}
-                                          className="border border-[#DCD4C3] bg-[#FCFBF8] px-2 py-0.5 font-mono text-[10px] text-[#4A443C]"
-                                        >
-                                          {path}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-
-                                {previews.length > 0 && (
-                                  <div>
-                                    <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                                      CODE &amp; README PREVIEW
-                                    </p>
-                                    <div className="flex flex-wrap border-b border-[#DCD4C3]">
-                                      {previews.map((preview) => {
-                                        const active = selectedPreview?.path === preview.path
-                                        return (
-                                          <button
-                                            key={preview.path}
-                                            type="button"
-                                            onClick={() =>
-                                              setActivePreviewPath((current) => ({ ...current, [item.fullName]: preview.path }))
-                                            }
-                                            className={`border-b-2 px-3 py-1.5 font-mono text-[10px] transition ${
-                                              active
-                                                ? 'border-[#8C7245] bg-[#FCFBF8] font-medium text-[#181715]'
-                                                : 'border-transparent text-[#6B6358] hover:text-[#181715]'
-                                            }`}
-                                          >
-                                            {preview.path}
-                                          </button>
-                                        )
-                                      })}
-                                    </div>
-                                    {selectedPreview && (
-                                      <pre className="max-h-72 overflow-auto border border-t-0 border-[#DCD4C3] bg-[#FCFBF8] p-4 font-mono text-[11px] leading-relaxed text-[#181715] whitespace-pre-wrap break-words">
-                                        {selectedPreview.excerpt}
-                                      </pre>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Right Column: Reason + Specific Improvements */}
-                              <div className="space-y-4">
-                                <div className="border-l-2 border-[#8C7245] bg-[#FCFBF8] px-4 py-3.5">
-                                  <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                                    WHY IT HAS POTENTIAL
-                                  </p>
-                                  <p className="mt-1.5 text-xs leading-6 text-[#4A443C]">{item.reason}</p>
-                                </div>
-
-                                <div>
-                                  <p className="mb-2.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                                    WHAT CAN BE IMPROVED
-                                  </p>
-                                  <div className="space-y-2.5">
-                                    {improvements.map((imp, impIndex) => (
-                                      <div key={impIndex} className="border border-[#DCD4C3] bg-[#FCFBF8] p-4">
-                                        <div className="flex items-baseline gap-2.5">
-                                          <span className="font-serif text-sm text-[#8C7245]">
-                                            {String(impIndex + 1).padStart(2, '0')}
-                                          </span>
-                                          <h4 className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#181715]">
-                                            {imp.title}
-                                          </h4>
-                                        </div>
-                                        <p className="mt-1.5 text-xs leading-6 text-[#5C554C]">{imp.detail}</p>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        )}
+                        {renderExpandedDossier(rowKey, item.fullName, shortName)}
                       </div>
                     )
                   })}
@@ -649,13 +559,13 @@ export function SprintView({
             </div>
           </div>
 
-          {/* Public Repository Inventory */}
+          {/* Public Repository Inventory (also clickable for full repo dossier) */}
           {result.repositories.length > 0 && (
             <div className="pt-7">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                    PUBLIC REPOSITORY INVENTORY
+                    PUBLIC REPOSITORY INVENTORY · CLICK ANY REPO TO AUDIT
                   </p>
                   <h3 className="mt-1 font-serif text-2xl text-[#181715]">
                     {result.repositoryCount} public repositories
@@ -680,38 +590,55 @@ export function SprintView({
               )}
 
               <div className="mt-4 divide-y divide-[#E5DEC9] border border-[#DCD4C3]">
-                {result.repositories.map((repo) => (
-                  <div
-                    key={repo.full_name}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[#F7F4EC]"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <a
-                          href={repo.html_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-sm font-medium text-[#181715] hover:underline"
-                        >
-                          {repo.name} <ArrowUpRight size={12} />
-                        </a>
-                        {topRepoName === repo.full_name && (
-                          <span className="border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                            #1 POTENTIAL
-                          </span>
-                        )}
+                {result.repositories.map((repo) => {
+                  const rowKey = `inv:${repo.full_name}`
+                  const isExpanded = selectedRepoKey === rowKey
+
+                  return (
+                    <div key={repo.full_name}>
+                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[#F7F4EC]">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void inspectRepo(rowKey, repo.full_name)}
+                              className="text-left text-sm font-medium text-[#181715] hover:underline"
+                            >
+                              {repo.name}
+                            </button>
+                            {topRepoName === repo.full_name && (
+                              <span className="border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                                #1 POTENTIAL
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-[#5C554C]">
+                            {repo.description || repo.language || 'No description'}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-3 text-xs text-[#6B6358]">
+                          <span>{repo.language || '—'}</span>
+                          <span>★ {repo.stargazers_count}</span>
+                          {repo.fork && <span className="text-[10px] uppercase tracking-wider">Fork</span>}
+                          <button
+                            type="button"
+                            onClick={() => void inspectRepo(rowKey, repo.full_name)}
+                            aria-expanded={isExpanded}
+                            className={`inline-flex items-center gap-1 border px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] transition ${
+                              isExpanded
+                                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                                : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
+                            }`}
+                          >
+                            {isExpanded ? 'CLOSE' : 'VIEW DEPTH AUDIT'}
+                          </button>
+                        </div>
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-[#5C554C]">
-                        {repo.description || repo.language || 'No description'}
-                      </p>
+
+                      {renderExpandedDossier(rowKey, repo.full_name, repo.name)}
                     </div>
-                    <div className="flex shrink-0 items-center gap-3 text-xs text-[#6B6358]">
-                      <span>{repo.language || '—'}</span>
-                      <span>★ {repo.stargazers_count}</span>
-                      {repo.fork && <span className="text-[10px] uppercase tracking-wider">Fork</span>}
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           )}
