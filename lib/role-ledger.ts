@@ -96,6 +96,79 @@ function normalizeToken(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9+#.]/g, '')
 }
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function stripTrailingTitleNoise(input: string) {
+  let current = input
+  let previous = ''
+  while (current !== previous) {
+    previous = current
+    current = current
+      .replace(
+        /\s*[,|·•–—-]?\s*\b(?:posted\s+)?(?:\d+\+?\s*(?:minute|min|hour|hr|day|week|month)s?\s*ago|just\s+posted|today|yesterday|active\s+\d+\+?\s*\w+\s*ago|urgently\s+hiring|easy\s+apply|apply\s+now)\s*$/i,
+        '',
+      )
+      .replace(/\s*[|–—-]\s*(?:linkedin|indeed|glassdoor|ziprecruiter|google\s+jobs|remotive|jobs?)\s*$/i, '')
+      .trim()
+  }
+  return current
+}
+
+export function sanitizeJobTitle(rawTitle: string, companyName?: string): string {
+  const firstLine = (rawTitle || '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .find(Boolean) || ''
+
+  if (!firstLine) return 'Software Engineer'
+
+  let title = firstLine
+
+  const openerMatch = title.match(
+    /(?:[,;:\-–—|·•\s]+)\b(?:who we are|about us|about the role|about the company|job description|position summary|role summary|what you['’]?ll do|the opportunity|join our team|we are looking for|we['’]?re hiring|company overview)\b[\s\S]*$/i,
+  )
+  if (openerMatch && typeof openerMatch.index === 'number' && openerMatch.index >= 8) {
+    title = title.slice(0, openerMatch.index).trim()
+  }
+
+  title = stripTrailingTitleNoise(title)
+
+  if (companyName && companyName.trim()) {
+    const trimmedCompany = companyName.trim()
+    const baseCompany = trimmedCompany
+      .replace(/,?\s*(?:inc\.?|llc\.?|ltd\.?|corp\.?|corporation|co\.?|company|plc|gmbh|group|holdings)\s*$/i, '')
+      .trim()
+
+    const variants = Array.from(new Set([trimmedCompany, baseCompany])).filter((v) => v.length >= 3)
+    for (const variant of variants) {
+      const pattern = new RegExp(`(?:\\s*[,|·•–—-]|\\s+at)\\s*${escapeRegExp(variant)}(?:\\b[\\s\\S]*)$`, 'i')
+      const match = title.match(pattern)
+      if (match && typeof match.index === 'number' && match.index >= 10) {
+        title = title.slice(0, match.index).trim()
+        break
+      }
+    }
+  }
+
+  title = stripTrailingTitleNoise(title)
+    .replace(/[,\-–—|:;·•\s]+$/, '')
+    .trim()
+
+  if (title.length < 3) {
+    title = firstLine
+  }
+
+  if (title.length > 110) {
+    const truncated = title.slice(0, 110)
+    const lastSpace = truncated.lastIndexOf(' ')
+    title = (lastSpace > 40 ? truncated.slice(0, lastSpace) : truncated).trim()
+  }
+
+  return title
+}
+
 function stableHash(input: string) {
   let hash = 0
   for (let i = 0; i < input.length; i += 1) {
@@ -269,11 +342,12 @@ export function scoreMatchedRoles(
       ? 'Verified active requisition — ready for targeted resume calibration.'
       : 'Elevated ghost-requisition signals — verify on the company’s direct career portal before tailoring.'
 
-    const { aboutCompany, roleMandate } = extractCompanyAndMandate(job)
+    const cleanTitle = sanitizeJobTitle(job.title, job.company)
+    const { aboutCompany, roleMandate } = extractCompanyAndMandate({ ...job, title: cleanTitle })
 
     return {
       id: job.id,
-      title: job.title,
+      title: cleanTitle,
       company: job.company,
       location: job.location,
       posted: job.posted,

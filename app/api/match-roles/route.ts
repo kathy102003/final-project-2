@@ -7,7 +7,7 @@ import { listUserProfiles, updateProfileSettings } from '@/lib/calibration-profi
 import { buildCompanyLogoCandidates } from '@/lib/company-logo'
 import { getDb } from '@/lib/db'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
-import { scoreMatchedRoles, type RawJobForMatching } from '@/lib/role-ledger'
+import { sanitizeJobTitle, scoreMatchedRoles, type RawJobForMatching } from '@/lib/role-ledger'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -242,7 +242,7 @@ async function queryGoogleJobsOnce(
 
     return {
       id: job.job_id || `${job.company_name || 'job'}-${index}-${job.title || q}`,
-      title: (job.title || 'Software Engineer').trim().slice(0, 180),
+      title: sanitizeJobTitle(job.title || 'Software Engineer', companyName),
       company: companyName,
       location: (job.location || location || 'United States').trim().slice(0, 160),
       description: (job.description || '').trim().slice(0, 4000),
@@ -312,7 +312,7 @@ async function querySerpApiIndeedOnce(
 
           return {
             id: job.job_id || job.id || `indeed-${index}-${companyName}-${job.title || q}`,
-            title: (job.title || 'Software Engineer').trim().slice(0, 180),
+            title: sanitizeJobTitle(job.title || 'Software Engineer', companyName),
             company: companyName,
             location: (job.location || effectiveLocation || 'United States').trim().slice(0, 160),
             description: (job.description || job.snippet || '').trim().slice(0, 4000),
@@ -382,7 +382,7 @@ async function queryRemotiveJobs(baseQuery: string, workStyle?: string): Promise
       })
       return {
         id: `remotive-${job.id ?? index}`,
-        title: (job.title || 'Software Engineer').trim().slice(0, 180),
+        title: sanitizeJobTitle(job.title || 'Software Engineer', companyName),
         company: companyName,
         location: (job.candidate_required_location || 'Remote').trim().slice(0, 160),
         description: stripHtmlTags(job.description || '').slice(0, 4000),
@@ -442,7 +442,7 @@ async function queryJSearchJobs(
           : ''
       return {
         id: job.job_id || `jsearch-${index}-${companyName}`,
-        title: (job.job_title || 'Software Engineer').trim().slice(0, 180),
+        title: sanitizeJobTitle(job.job_title || 'Software Engineer', companyName),
         company: companyName,
         location: (
           locParts.length > 0

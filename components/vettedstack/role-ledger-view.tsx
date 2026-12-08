@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { buildCompanyLogoCandidates } from '@/lib/company-logo'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
-import type { CuratedRole, SavedCalibrationProfile } from '@/lib/role-ledger'
+import { sanitizeJobTitle, type CuratedRole, type SavedCalibrationProfile } from '@/lib/role-ledger'
 import { dislikeOptions, roleOptions, techOptions } from '@/lib/vettedstack-data'
 
 type FilterMode = 'all' | 'active' | 'expiring'
@@ -148,6 +148,137 @@ function CompanyLogo({
   )
 }
 
+function RoleDossierContent({
+  role,
+  onTailor,
+  onClose,
+}: {
+  role: CuratedRole
+  onTailor: () => void
+  onClose?: () => void
+}) {
+  return (
+    <div className="space-y-5">
+      {onClose && (
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5DEC9] pb-4">
+          <div className="min-w-0">
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+              COMPATIBILITY DOSSIER · {role.company}
+            </p>
+            <h3 className="mt-1 font-serif text-xl text-[#181715]">
+              {sanitizeJobTitle(role.title, role.company)}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-1 border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+          >
+            CLOSE <X size={12} />
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="space-y-4">
+          <div>
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+              ABOUT THE COMPANY
+            </p>
+            <p className="mt-1.5 text-xs leading-6 text-[#181715]">{role.aboutCompany}</p>
+          </div>
+
+          <div>
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+              ROLE MANDATE
+            </p>
+            <p className="mt-1.5 text-xs leading-6 text-[#181715]">{role.roleMandate}</p>
+          </div>
+
+          {role.missingCompetencies.length > 0 && (
+            <div className="border-t border-[#E5DEC9] pt-4">
+              <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                MISSING COMPETENCIES
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {role.missingCompetencies.map((comp) => (
+                  <span
+                    key={comp}
+                    className="border border-[#DCD4C3] bg-[#F4F0E8] px-2.5 py-1 text-[11px] text-[#181715]"
+                  >
+                    {comp}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+              PER-SKILL COMPATIBILITY BREAKDOWN
+            </p>
+            <div className="mt-3 space-y-2.5">
+              {role.skillBreakdown.map((item) => (
+                <div key={item.skill}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs text-[#181715]">{item.skill}</span>
+                    <span className="font-serif text-xs text-[#6B6358]">{item.percent}%</span>
+                  </div>
+                  <div className="mt-1 h-[3px] w-full bg-[#EFECE3]">
+                    <div
+                      className={`h-full ${item.percent >= 70 ? 'bg-[#181715]' : 'bg-[#A68B5B]'}`}
+                      style={{ width: `${Math.max(4, Math.min(100, item.percent))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-[#E5DEC9] pt-4">
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+              GHOST JOB &amp; AUTHENTICITY SIGNALS ({role.ghostProbability}% PROBABILITY)
+            </p>
+            <ul className="mt-2 space-y-1.5 text-xs leading-5 text-[#181715]">
+              {role.ghostSignals.map((signal, idx) => (
+                <li key={idx} className="flex gap-2">
+                  <span className="text-[#8C7245]">—</span>
+                  <span>{signal}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DEC9] pt-4">
+        <p className="text-[11px] text-[#5C554C]">{role.verdictLine}</p>
+        <div className="flex flex-wrap gap-2.5">
+          {role.applyUrl && (
+            <a
+              href={role.applyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#181715] transition hover:border-[#181715]"
+            >
+              VIEW FULL REQUISITION <ArrowUpRight size={12} />
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={onTailor}
+            className="border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] transition hover:bg-[#2E2B26]"
+          >
+            TAILOR RESUME FOR THIS ROLE
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function RoleLedgerView({
   isSignedIn,
   profiles,
@@ -176,7 +307,7 @@ export function RoleLedgerView({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [filterMode, setFilterMode] = useState<FilterMode>('all')
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
   const [busyProfileAction, setBusyProfileAction] = useState(false)
 
   // Slide-over Resume & Preferences Drawer State
@@ -221,7 +352,7 @@ export function RoleLedgerView({
       const nextRoles = Array.isArray(payload.roles) ? payload.roles : []
       setRoles(nextRoles)
       setScrapedAt(payload.scrapedAt ?? new Date().toISOString())
-      setExpandedIds({})
+      setSelectedRoleId(null)
 
       if (isSignedIn && activeProfileId) {
         onProfilesUpdated(
@@ -259,7 +390,7 @@ export function RoleLedgerView({
       if (isFresh) {
         setRoles(cached)
         setScrapedAt(activeProfile.lastScrapedAt)
-        setExpandedIds({})
+        setSelectedRoleId(null)
         return
       }
     }
@@ -280,10 +411,7 @@ export function RoleLedgerView({
   }, [showPrefsSidebar, activeAnswers, activeProfile])
 
   function toggleCardExpanded(roleId: string) {
-    setExpandedIds((prev) => ({
-      ...prev,
-      [roleId]: !prev[roleId],
-    }))
+    setSelectedRoleId((prev) => (prev === roleId ? null : roleId))
   }
 
   function toggleDraftArray(field: 'roles' | 'loves' | 'dislikes' | 'employmentTypes', value: string) {
@@ -485,6 +613,14 @@ export function RoleLedgerView({
     }
     return ranked
   }, [roles, filterMode])
+
+  const roleRows = useMemo(() => {
+    const rows: CuratedRole[][] = []
+    for (let i = 0; i < visibleRoles.length; i += 2) {
+      rows.push(visibleRoles.slice(i, i + 2))
+    }
+    return rows
+  }, [visibleRoles])
 
   const profileHeadline = activeProfile
     ? activeProfile.label.toUpperCase()
@@ -704,212 +840,169 @@ export function RoleLedgerView({
         </div>
       )}
 
-      {/* Two-Column Role Intelligence Cards Grid */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        {visibleRoles.map((role) => {
-          const isExpanded = Boolean(expandedIds[role.id])
-          const expiring = isExpiringRole(role)
+      {/* Equalized Two-Column Role Intelligence Rows */}
+      <div className="space-y-4">
+        {roleRows.map((row) => {
+          const selectedInRow = row.find((r) => r.id === selectedRoleId) ?? null
+          const rowKey = row.map((r) => r.id).join('::')
 
           return (
-            <article key={role.id} className="flex flex-col border border-[#BFA97E] bg-[#FCFBF8]">
-              {/* Card Summary */}
-              <div className="p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => toggleCardExpanded(role.id)}
-                    className="flex min-w-0 flex-1 items-start gap-3 text-left"
-                  >
-                    <CompanyLogo company={role.company} logo={role.logo} applyUrl={role.applyUrl} />
+            <div key={rowKey} className="space-y-4">
+              <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+                {row.map((role) => {
+                  const isExpanded = selectedRoleId === role.id
+                  const expiring = isExpiringRole(role)
+                  const cleanTitle = sanitizeJobTitle(role.title, role.company)
 
-                    <div className="min-w-0 flex-1">
-                      <h2 className="font-serif text-lg leading-snug text-[#181715]">
-                        {role.title}
-                      </h2>
-                      <p className="mt-0.5 truncate text-[11px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
-                        {role.company}
-                      </p>
-                    </div>
-                  </button>
-
-                  <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    <div className="border border-[#BFA97E] bg-[#F7F4EC] px-2.5 py-1 text-right">
-                      <p className="text-[8px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                        COMPATIBILITY
-                      </p>
-                      <p className="font-serif text-sm text-[#181715]">{role.overallMatch}% MATCH</p>
-                    </div>
-                    {expiring && (
-                      <span className="border border-[#D6BEA0] bg-[#FBF5EC] px-2 py-0.5 text-[8px] font-medium uppercase tracking-[0.12em] text-[#8B4A2B]">
-                        EXPIRING
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Meta strip */}
-                <p className="mt-3 text-[11px] text-[#6B6358]">
-                  {role.location} · {role.posted}
-                  {role.scheduleType ? ` · ${role.scheduleType}` : ''}
-                  {role.salary ? ` · ${role.salary}` : ''}
-                </p>
-
-                {/* Preview snippet */}
-                <p className="mt-2.5 line-clamp-2 text-xs leading-5 text-[#5C554C]">
-                  {role.roleMandate || role.aboutCompany}
-                </p>
-
-                {/* Key skills + ghost risk strip */}
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    {role.skillBreakdown.slice(0, 3).map((item) => (
-                      <span
-                        key={item.skill}
-                        className={`border px-2 py-0.5 text-[10px] ${
-                          item.matched
-                            ? 'border-[#C8BC9F] bg-[#F2EDE3] text-[#181715]'
-                            : 'border-[#E5DEC9] bg-[#FCFBF8] text-[#6B6358]'
-                        }`}
-                      >
-                        {item.skill} · {item.percent}%
-                      </span>
-                    ))}
-                  </div>
-                  <span
-                    className={`text-[10px] font-medium uppercase tracking-[0.1em] ${
-                      role.ghostProbability >= 45 ? 'text-[#8B4A2B]' : 'text-[#6B6358]'
-                    }`}
-                  >
-                    {role.ghostProbability}% GHOST RISK
-                  </span>
-                </div>
-              </div>
-
-              {/* Card Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DEC9] bg-[#FAF7F0] px-5 py-3">
-                <span className="max-w-[160px] truncate text-[10px] text-[#6B6358]">
-                  Listed via {role.source.replace(/^via\s+/i, '')}
-                </span>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleCardExpanded(role.id)}
-                    aria-expanded={isExpanded}
-                    className="inline-flex items-center gap-1 border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] text-[#181715] transition hover:border-[#181715]"
-                  >
-                    {isExpanded ? (
-                      <>
-                        HIDE FIT <ChevronUp size={12} />
-                      </>
-                    ) : (
-                      <>
-                        ANALYZE FIT <ChevronDown size={12} />
-                      </>
-                    )}
-                  </button>
-
-                  {role.applyUrl && (
-                    <a
-                      href={role.applyUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-1.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#5C554C] transition hover:text-[#181715]"
+                  return (
+                    <article
+                      key={role.id}
+                      className={`flex h-full flex-col border bg-[#FCFBF8] transition-colors ${
+                        isExpanded ? 'border-[#181715]' : 'border-[#BFA97E]'
+                      }`}
                     >
-                      VIEW POSTING <ArrowUpRight size={11} />
-                    </a>
-                  )}
-                </div>
-              </div>
+                      {/* Card Summary */}
+                      <div className="flex flex-1 flex-col p-5">
+                        <div className="flex items-start justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleCardExpanded(role.id)}
+                            className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                          >
+                            <CompanyLogo company={role.company} logo={role.logo} applyUrl={role.applyUrl} />
 
-              {/* Expanded Role Intelligence Body */}
-              {isExpanded && (
-                <div className="border-t border-[#E5DEC9] px-5 pb-5 pt-5">
-                  <div className="space-y-5">
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                        ABOUT THE COMPANY
-                      </p>
-                      <p className="mt-1.5 text-xs leading-6 text-[#181715]">{role.aboutCompany}</p>
-                    </div>
-
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                        ROLE MANDATE
-                      </p>
-                      <p className="mt-1.5 text-xs leading-6 text-[#181715]">{role.roleMandate}</p>
-                    </div>
-
-                    <div className="border-t border-[#E5DEC9] pt-4">
-                      <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                        PER-SKILL COMPATIBILITY BREAKDOWN
-                      </p>
-                      <div className="mt-3 space-y-2.5">
-                        {role.skillBreakdown.map((item) => (
-                          <div key={item.skill}>
-                            <div className="flex items-baseline justify-between gap-2">
-                              <span className="text-xs text-[#181715]">{item.skill}</span>
-                              <span className="font-serif text-xs text-[#6B6358]">{item.percent}%</span>
+                            <div className="min-w-0 flex-1">
+                              <h2 className="line-clamp-2 min-h-[2.75rem] font-serif text-lg leading-snug text-[#181715]">
+                                {cleanTitle}
+                              </h2>
+                              <p className="mt-0.5 truncate text-[11px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                                {role.company}
+                              </p>
                             </div>
-                            <div className="mt-1 h-[3px] w-full bg-[#EFECE3]">
-                              <div
-                                className={`h-full ${item.percent >= 70 ? 'bg-[#181715]' : 'bg-[#A68B5B]'}`}
-                                style={{ width: `${Math.max(4, Math.min(100, item.percent))}%` }}
-                              />
-                            </div>
+                          </button>
+
+                          <div className="shrink-0 border border-[#BFA97E] bg-[#F7F4EC] px-2.5 py-1 text-right">
+                            <p className="text-[8px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                              COMPATIBILITY
+                            </p>
+                            <p className="font-serif text-sm text-[#181715]">{role.overallMatch}% MATCH</p>
                           </div>
-                        ))}
-                      </div>
-                    </div>
+                        </div>
 
-                    {role.missingCompetencies.length > 0 && (
-                      <div className="border-t border-[#E5DEC9] pt-4">
-                        <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                          MISSING COMPETENCIES
+                        {/* Meta strip */}
+                        <p className="mt-3 truncate text-[11px] text-[#6B6358]">
+                          {role.location} · {role.posted}
+                          {role.scheduleType ? ` · ${role.scheduleType}` : ''}
+                          {role.salary ? ` · ${role.salary}` : ''}
                         </p>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {role.missingCompetencies.map((comp) => (
+
+                        {/* Preview snippet */}
+                        <p className="mt-2.5 line-clamp-2 min-h-[2.5rem] text-xs leading-5 text-[#5C554C]">
+                          {role.roleMandate || role.aboutCompany}
+                        </p>
+
+                        {/* Key skills + expiring + ghost risk strip pinned to bottom of summary */}
+                        <div className="mt-auto flex items-center justify-between gap-2 pt-3.5">
+                          <div className="flex min-w-0 flex-wrap gap-1.5">
+                            {role.skillBreakdown.slice(0, 3).map((item) => (
+                              <span
+                                key={item.skill}
+                                className={`max-w-[145px] truncate border px-2 py-0.5 text-[10px] ${
+                                  item.matched
+                                    ? 'border-[#C8BC9F] bg-[#F2EDE3] text-[#181715]'
+                                    : 'border-[#E5DEC9] bg-[#FCFBF8] text-[#6B6358]'
+                                }`}
+                              >
+                                {item.skill} · {item.percent}%
+                              </span>
+                            ))}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {expiring && (
+                              <span className="border border-[#D6BEA0] bg-[#FBF5EC] px-1.5 py-0.5 text-[8px] font-medium uppercase tracking-[0.1em] text-[#8B4A2B]">
+                                EXPIRING
+                              </span>
+                            )}
                             <span
-                              key={comp}
-                              className="border border-[#DCD4C3] bg-[#F4F0E8] px-2.5 py-1 text-[11px] text-[#181715]"
+                              className={`whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.08em] ${
+                                role.ghostProbability >= 45 ? 'text-[#8B4A2B]' : 'text-[#6B6358]'
+                              }`}
                             >
-                              {comp}
+                              {role.ghostProbability}% GHOST
                             </span>
-                          ))}
+                          </div>
                         </div>
                       </div>
-                    )}
 
-                    <div className="border-t border-[#E5DEC9] pt-4">
-                      <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                        GHOST JOB &amp; AUTHENTICITY SIGNALS ({role.ghostProbability}% PROBABILITY)
-                      </p>
-                      <ul className="mt-2 space-y-1.5 text-xs leading-5 text-[#181715]">
-                        {role.ghostSignals.map((signal, idx) => (
-                          <li key={idx} className="flex gap-2">
-                            <span className="text-[#8C7245]">—</span>
-                            <span>{signal}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                      {/* Card Footer */}
+                      <div className="flex items-center justify-between gap-2 border-t border-[#E5DEC9] bg-[#FAF7F0] px-5 py-3">
+                        <span className="max-w-[155px] truncate text-[10px] text-[#6B6358]">
+                          Listed via {role.source.replace(/^via\s+/i, '')}
+                        </span>
 
-                    <div className="border-t border-[#E5DEC9] pt-4">
-                      <p className="text-[11px] text-[#5C554C]">{role.verdictLine}</p>
-                      <div className="mt-3 flex flex-wrap gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleTailorResume(role)}
-                          className="border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] transition hover:bg-[#2E2B26]"
-                        >
-                          TAILOR RESUME FOR THIS ROLE
-                        </button>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleCardExpanded(role.id)}
+                            aria-expanded={isExpanded}
+                            className={`inline-flex items-center gap-1 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] transition ${
+                              isExpanded
+                                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                                : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
+                            }`}
+                          >
+                            {isExpanded ? (
+                              <>
+                                HIDE FIT <ChevronUp size={12} />
+                              </>
+                            ) : (
+                              <>
+                                ANALYZE FIT <ChevronDown size={12} />
+                              </>
+                            )}
+                          </button>
+
+                          {role.applyUrl && (
+                            <a
+                              href={role.applyUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-1.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#5C554C] transition hover:text-[#181715]"
+                            >
+                              VIEW POSTING <ArrowUpRight size={11} />
+                            </a>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                </div>
+
+                      {/* Mobile-only inline Dossier (keeps 1-column context on small viewports) */}
+                      {isExpanded && (
+                        <div className="border-t border-[#E5DEC9] px-5 pb-5 pt-5 lg:hidden">
+                          <RoleDossierContent
+                            role={role}
+                            onTailor={() => handleTailorResume(role)}
+                          />
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+
+              {/* Desktop Full-Width Row Dossier so sibling cards stay equal height & aligned */}
+              {selectedInRow && (
+                <section
+                  aria-label={`Role compatibility dossier for ${selectedInRow.title}`}
+                  className="hidden border border-[#181715] bg-[#FCFBF8] p-6 lg:block"
+                >
+                  <RoleDossierContent
+                    role={selectedInRow}
+                    onTailor={() => handleTailorResume(selectedInRow)}
+                    onClose={() => setSelectedRoleId(null)}
+                  />
+                </section>
               )}
-            </article>
+            </div>
           )
         })}
       </div>
