@@ -5,11 +5,19 @@ import { getDb } from '@/lib/db'
 import { onboardingProfiles } from '@/lib/db/schema'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
 import { getAuthSession } from '@/lib/auth-session'
-import { dislikeOptions, roleOptions, techOptions } from '@/lib/vettedstack-data'
 
 function cleanText(value: unknown, max: number) {
   if (typeof value !== 'string') return ''
   return value.replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/\s+/g, ' ').slice(0, max)
+}
+
+function cleanMultilineText(value: unknown, max: number) {
+  if (typeof value !== 'string') return ''
+  return value
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+    .replace(/\r\n/g, '\n')
+    .trim()
+    .slice(0, max)
 }
 
 function readStringList(value: unknown, maxItems = 30, maxLength = 60) {
@@ -57,6 +65,9 @@ function parseAnswers(value: unknown): OnboardingAnswers | null {
     education: cleanText(input.education, 240),
     employmentTypes: readStringList(input.employmentTypes).filter((item) => employmentOptions.includes(item)),
     salaryFloor,
+    resumeText: cleanMultilineText(input.resumeText, 12000),
+    experienceSummary: cleanText(input.experienceSummary, 500),
+    projects: readStringList(input.projects, 8, 240),
   }
 }
 

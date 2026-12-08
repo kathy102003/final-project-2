@@ -14,4 +14,7 @@ export type OnboardingAnswers = {
   education?: string
   employmentTypes?: string[]
   salaryFloor?: number
+  resumeText?: string
+  experienceSummary?: string
+  projects?: string[]
 }
