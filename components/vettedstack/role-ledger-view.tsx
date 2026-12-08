@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight,
+  Bookmark,
   Check,
   ChevronDown,
   ChevronUp,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { buildCompanyLogoCandidates } from '@/lib/company-logo'
+import { LocationInput } from '@/components/vettedstack/location-input'
 import { extractGitHubHandle } from '@/lib/github-handle'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
 import { sanitizeJobTitle, type CuratedRole, type SavedCalibrationProfile } from '@/lib/role-ledger'
@@ -156,11 +158,19 @@ function RoleDossierContent({
   onTailor,
   hideActions = false,
   singleColumn = false,
+  isSignedIn = false,
+  isSaved = false,
+  isSaving = false,
+  onToggleSave,
 }: {
   role: CuratedRole
   onTailor: () => void
   hideActions?: boolean
   singleColumn?: boolean
+  isSignedIn?: boolean
+  isSaved?: boolean
+  isSaving?: boolean
+  onToggleSave?: () => void
 }) {
   return (
     <div className="space-y-5">
@@ -259,6 +269,21 @@ function RoleDossierContent({
             >
               TAILOR RESUME
             </button>
+            {isSignedIn && onToggleSave && (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={onToggleSave}
+                className={`inline-flex items-center gap-1.5 border px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] transition disabled:opacity-50 ${
+                  isSaved
+                    ? 'border-[#8C7245] bg-[#F2EDE3] text-[#181715]'
+                    : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
+                }`}
+              >
+                <Bookmark size={12} className={isSaved ? 'fill-[#8C7245] text-[#8C7245]' : ''} />
+                {isSaved ? 'SAVED' : 'SAVE JOB'}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -297,6 +322,8 @@ export function RoleLedgerView({
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
   const [mobileExpandedId, setMobileExpandedId] = useState<string | null>(null)
   const [busyProfileAction, setBusyProfileAction] = useState(false)
+  const [savedJobIds, setSavedJobIds] = useState<Set<string>>(() => new Set())
+  const [savingJobId, setSavingJobId] = useState<string | null>(null)
 
   // Add Custom Job Modal State
   const [showAddJobModal, setShowAddJobModal] = useState(false)
@@ -327,6 +354,39 @@ export function RoleLedgerView({
 
   const drawerUploadRef = useRef<HTMLInputElement>(null)
   const skipNextEffectRef = useRef(false)
+
+  useEffect(() => {
+    if (!isSignedIn) return
+    let cancelled = false
+    fetch('/api/saved-jobs', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { savedJobs?: CuratedRole[] } | null) => {
+        if (cancelled || !payload || !Array.isArray(payload.savedJobs)) return
+        setSavedJobIds(new Set(payload.savedJobs.map((j) => j.id)))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [isSignedIn])
+
+  async function handleToggleSaveJob(role: CuratedRole) {
+    if (!isSignedIn) return
+    setSavingJobId(role.id)
+    try {
+      const response = await fetch('/api/saved-jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job: role }),
+      })
+      const payload = (await response.json()) as { savedJobs?: CuratedRole[] }
+      if (response.ok && Array.isArray(payload.savedJobs)) {
+        setSavedJobIds(new Set(payload.savedJobs.map((j) => j.id)))
+      }
+    } finally {
+      setSavingJobId((curr) => (curr === role.id ? null : curr))
+    }
+  }
 
   async function runMatchFetch(forceRefresh = false, overrideAnswers?: OnboardingAnswers) {
     const profileToUse = overrideAnswers ?? activeAnswers
@@ -800,7 +860,6 @@ export function RoleLedgerView({
                     {p.label}
                   </option>
                 ))}
-                <option value="__new__">+ NEW RESUME / PROFILE</option>
               </select>
 
               {activeProfile && (
@@ -1041,6 +1100,10 @@ export function RoleLedgerView({
                       <RoleDossierContent
                         role={role}
                         singleColumn
+                        isSignedIn={isSignedIn}
+                        isSaved={savedJobIds.has(role.id)}
+                        isSaving={savingJobId === role.id}
+                        onToggleSave={() => void handleToggleSaveJob(role)}
                         onTailor={() => handleTailorResume(role)}
                       />
                     </div>
@@ -1094,6 +1157,26 @@ export function RoleLedgerView({
                   >
                     TAILOR RESUME
                   </button>
+                  {isSignedIn && (
+                    <button
+                      type="button"
+                      disabled={savingJobId === activeRole.id}
+                      onClick={() => void handleToggleSaveJob(activeRole)}
+                      className={`inline-flex items-center gap-1.5 border px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.15em] transition disabled:opacity-50 ${
+                        savedJobIds.has(activeRole.id)
+                          ? 'border-[#8C7245] bg-[#F2EDE3] text-[#181715]'
+                          : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
+                      }`}
+                    >
+                      <Bookmark
+                        size={12}
+                        className={
+                          savedJobIds.has(activeRole.id) ? 'fill-[#8C7245] text-[#8C7245]' : ''
+                        }
+                      />
+                      {savedJobIds.has(activeRole.id) ? 'SAVED' : 'SAVE JOB'}
+                    </button>
+                  )}
                   {activeRole.applyUrl && (
                     <a
                       href={activeRole.applyUrl}
@@ -1731,14 +1814,13 @@ export function RoleLedgerView({
                     >
                       LOCATION
                     </label>
-                    <input
+                    <LocationInput
                       id="drawer-location"
-                      type="text"
                       value={draft.location ?? ''}
-                      onChange={(event) =>
-                        setDraft((prev) => (prev ? { ...prev, location: event.target.value } : prev))
+                      onChange={(next) =>
+                        setDraft((prev) => (prev ? { ...prev, location: next } : prev))
                       }
-                      placeholder="United States"
+                      placeholder="City, region or Remote"
                       className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
                     />
                   </div>

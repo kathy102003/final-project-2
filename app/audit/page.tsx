@@ -136,12 +136,15 @@ export default async function AuditPage() {
   )
   const initialTargetRole =
     activeProfile?.answers.roles?.join(', ') || legacyProfile?.roles?.join(', ') || ''
+  const initialSkills =
+    activeProfile?.answers.loves ?? legacyProfile?.loves ?? []
 
   return (
     <AppShell active="/audit">
       <SprintView
         initialHandle={initialHandle}
         initialTargetRole={initialTargetRole}
+        initialSkills={initialSkills}
       />
     </AppShell>
   )

@@ -38,8 +38,8 @@ h3.subheader, .h3.subheader, h4.subheader, .h4.subheader {
 }
 
 .brand-lockup { font-size: 1rem; }
-.top-nav-link { font-size: 0.6875rem; }
-.top-nav-link > span { font-size: 0.75rem; }
+.top-nav-link { font-size: 0.75rem; font-weight: 600; }
+.top-nav-link-active { font-weight: 700; }
 .profile-link { font-size: 0.6875rem; }
 .avatar-chip { font-size: 0.6875rem; }
 .site-footer { font-size: 0.6875rem; }

@@ -21,6 +21,7 @@ import {
 import { deleteAccount } from '@/app/actions/account'
 import { logoutAccount } from '@/app/actions/auth'
 import type { AccountSettingsData } from '@/lib/account-settings'
+import { LocationInput } from '@/components/vettedstack/location-input'
 import { extractGitHubHandle } from '@/lib/github-handle'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
 import type { SavedCalibrationProfile } from '@/lib/role-ledger'
@@ -979,17 +980,16 @@ export function SettingsView({
                       >
                         LOCATION
                       </label>
-                      <input
+                      <LocationInput
                         id="profile-tab-location"
-                        type="text"
                         value={draftProfile.location ?? ''}
-                        onChange={(event) => {
+                        onChange={(next) => {
                           setProfileSaveMsg('')
                           setDraftProfile((prev) =>
-                            prev ? { ...prev, location: event.target.value } : prev,
+                            prev ? { ...prev, location: next } : prev,
                           )
                         }}
-                        placeholder="United States"
+                        placeholder="City, region or Remote"
                         className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
                       />
                     </div>
@@ -1379,10 +1379,10 @@ export function SettingsView({
                   <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
                     LOCATION
                   </span>
-                  <input
+                  <LocationInput
                     value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="City, State / Remote"
+                    onChange={setLocation}
+                    placeholder="City, region or Remote"
                     maxLength={120}
                     className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none focus:border-[#181715]"
                   />

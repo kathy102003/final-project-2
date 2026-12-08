@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { OnboardingView } from '@/components/vettedstack/onboarding-view'
 import { RoleLedgerView } from '@/components/vettedstack/role-ledger-view'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
@@ -9,20 +9,35 @@ import type { SavedCalibrationProfile } from '@/lib/role-ledger'
 export function CalibrationWorkspace({
   isSignedIn,
   initialProfiles,
+  startNewProfile = false,
 }: {
   isSignedIn: boolean
   initialProfiles: SavedCalibrationProfile[]
+  startNewProfile?: boolean
 }) {
   const [profiles, setProfiles] = useState<SavedCalibrationProfile[]>(initialProfiles)
   const activeProfile = profiles.find((p) => p.isActive) ?? profiles[0] ?? null
 
   const [guestProfile, setGuestProfile] = useState<OnboardingAnswers | null>(null)
   const [viewMode, setViewMode] = useState<'wizard' | 'ledger'>(
-    isSignedIn && initialProfiles.length > 0 ? 'ledger' : 'wizard',
+    !startNewProfile && isSignedIn && initialProfiles.length > 0 ? 'ledger' : 'wizard',
   )
   const [editingProfileId, setEditingProfileId] = useState<string | null>(
-    activeProfile?.id ?? null,
+    startNewProfile ? null : (activeProfile?.id ?? null),
   )
+
+  useEffect(() => {
+    if (startNewProfile) {
+      setEditingProfileId(null)
+      setViewMode('wizard')
+    }
+  }, [startNewProfile])
+
+  function clearNewProfileParam() {
+    if (typeof window !== 'undefined' && window.location.search.includes('newProfile=')) {
+      window.history.replaceState(null, '', '/')
+    }
+  }
 
   async function handleWizardComplete(answers: OnboardingAnswers) {
     if (isSignedIn) {
@@ -43,11 +58,13 @@ export function CalibrationWorkspace({
         throw new Error(payload.error || 'Could not save calibration profile.')
       }
       setProfiles(payload.profiles)
+      clearNewProfileParam()
       setViewMode('ledger')
       return
     }
 
     setGuestProfile(answers)
+    clearNewProfileParam()
     setViewMode('ledger')
   }
 
@@ -79,7 +96,14 @@ export function CalibrationWorkspace({
       key={editingProfileId || 'new-profile'}
       initialProfile={wizardInitial}
       onComplete={handleWizardComplete}
-      onCancel={canCancel ? () => setViewMode('ledger') : undefined}
+      onCancel={
+        canCancel
+          ? () => {
+              clearNewProfileParam()
+              setViewMode('ledger')
+            }
+          : undefined
+      }
       submitLabel="Find my matching roles"
     />
   )

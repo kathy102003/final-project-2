@@ -1,12 +1,12 @@
 import Link from 'next/link'
-import { ArrowUpRight, BadgeCheck, Layers3, LockKeyhole, UserRound } from 'lucide-react'
+import { ArrowUpRight, BadgeCheck, Layers3, LockKeyhole, Plus, UserRound } from 'lucide-react'
 import { getAuthSession } from '@/lib/auth-session'
 
 const links = [
-  { href: '/', number: 'I', label: 'Calibration' },
-  { href: '/audit', number: 'II', label: 'GitHub Audit', accountOnly: true },
-  { href: '/jobs', number: 'III', label: 'Market Telemetry' },
-  { href: '/apply', number: 'IV', label: 'Application Studio', accountOnly: true },
+  { href: '/', label: 'Calibration' },
+  { href: '/audit', label: 'GitHub Audit', accountOnly: true },
+  { href: '/jobs', label: 'Market Telemetry' },
+  { href: '/apply', label: 'Application Studio', accountOnly: true },
 ]
 
 export async function AppShell({ children, active }: { children: React.ReactNode; active: string }) {
@@ -17,11 +17,18 @@ export async function AppShell({ children, active }: { children: React.ReactNode
     <Link href="/" className="brand-lockup" aria-label="VettedStack home"><span className="brand-mark"><Layers3 size={17} /></span><span>vetted<span className="brand-accent">stack</span></span></Link>
     <nav className="primary-nav" aria-label="Main navigation">{links.map((item) => {
       const isActive = active === item.href || (active === '/onboarding' && item.href === '/')
-      return <Link key={item.href} href={item.href} aria-current={isActive ? 'page' : undefined} className={`top-nav-link ${isActive ? 'top-nav-link-active' : ''}`}><span>{item.number} ·</span>{item.label}{item.accountOnly && !account && <LockKeyhole size={11} />}</Link>
+      return <Link key={item.href} href={item.href} aria-current={isActive ? 'page' : undefined} className={`top-nav-link ${isActive ? 'top-nav-link-active' : ''}`}>{item.label}{item.accountOnly && !account && <LockKeyhole size={11} />}</Link>
     })}</nav>
-    <Link href="/settings" className="profile-link"><span className="avatar-chip">{account ? initials : <UserRound size={15} aria-label="Guest session" />}</span><span className="profile-label">{account?.name ?? 'Member Account'}</span><ArrowUpRight size={13} /></Link>
+    <div className="flex shrink-0 items-center gap-2.5">
+      {account && (
+        <Link href="/?newProfile=1" className="nav-new-profile-link">
+          <Plus size={12} /> New Profile
+        </Link>
+      )}
+      <Link href="/settings" className="profile-link"><span className="avatar-chip">{account ? initials : <UserRound size={15} aria-label="Guest session" />}</span><span className="profile-label">{account?.name ?? 'Member Account'}</span><ArrowUpRight size={13} /></Link>
+    </div>
   </div><nav className="mobile-nav" aria-label="Main navigation">{links.map((item) => {
     const isActive = active === item.href || (active === '/onboarding' && item.href === '/')
-    return <Link key={item.href} href={item.href} className={`top-nav-link ${isActive ? 'top-nav-link-active' : ''}`}><span>{item.number} ·</span>{item.label}{item.accountOnly && !account && <LockKeyhole size={11} />}</Link>
-  })}</nav></header><div className="site-content">{children}</div><footer className="site-footer"><span><BadgeCheck size={13} /> Built on evidence, not guesswork</span><span className="footer-separator">·</span><Link href="/">Calibrate your profile</Link><span className="footer-separator">·</span><a href="mailto:hello@vettedstack.example">Questions? Get in touch</a></footer></div>
+    return <Link key={item.href} href={item.href} className={`top-nav-link ${isActive ? 'top-nav-link-active' : ''}`}>{item.label}{item.accountOnly && !account && <LockKeyhole size={11} />}</Link>
+  })}{account && <Link href="/?newProfile=1" className="top-nav-link"><Plus size={11} /> New Profile</Link>}</nav></header><div className="site-content">{children}</div><footer className="site-footer"><span><BadgeCheck size={13} /> Built on evidence, not guesswork</span><span className="footer-separator">·</span><Link href="/">Calibrate your profile</Link><span className="footer-separator">·</span><a href="mailto:hello@vettedstack.example">Questions? Get in touch</a></footer></div>
 }

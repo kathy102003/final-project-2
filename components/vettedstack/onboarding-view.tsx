@@ -6,6 +6,7 @@ import { useRef, useState } from 'react'
 import { ArrowRight, BadgeCheck, BriefcaseBusiness, Check, Code2, FileUp, Heart, Laptop, LoaderCircle, MapPin, Sparkles, Target, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { saveOnboardingProfile } from '@/app/actions/onboarding'
+import { LocationInput } from '@/components/vettedstack/location-input'
 import { extractGitHubHandle } from '@/lib/github-handle'
 import { dislikeOptions, roleOptions, techOptions } from '@/lib/vettedstack-data'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
@@ -270,7 +271,7 @@ export function OnboardingView({
             <label className="profile-input-label">Full name<input value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" placeholder="Your name" maxLength={120} /></label>
             <label className="profile-input-label">Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" placeholder="you@example.com" maxLength={254} /></label>
             <label className="profile-input-label">Phone<input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" placeholder="Your phone number" maxLength={40} /></label>
-            <label className="profile-input-label">Location<input value={location} onChange={(event) => setLocation(event.target.value)} autoComplete="address-level2" placeholder="City, region" maxLength={120} /></label>
+            <label className="profile-input-label">Location<LocationInput value={location} onChange={setLocation} autoComplete="address-level2" placeholder="City, region or Remote" maxLength={120} /></label>
             <label className="profile-input-label profile-input-wide">Education<input value={education} onChange={(event) => setEducation(event.target.value)} placeholder="School, degree, or area of study" maxLength={240} /></label>
           </fieldset>}
 

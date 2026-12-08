@@ -1,7 +1,18 @@
 'use client'
 
 import { FormEvent, useEffect, useState } from 'react'
-import { ArrowUpRight, ChevronDown, ChevronUp, FolderGit2, LoaderCircle } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clipboard,
+  Compass,
+  FolderGit2,
+  GitBranch,
+  LoaderCircle,
+  X,
+} from 'lucide-react'
 
 type RepoItem = {
   name: string
@@ -77,6 +88,33 @@ type SavedAudit = {
   createdAt: string
   result: AuditResult
 }
+
+type ProjectBlueprint = {
+  id: string
+  repoName: string
+  title: string
+  tagline: string
+  difficulty: string
+  estimatedHours: string
+  whyItStandsOut: string
+  techStack: string[]
+  architectureHighlights: string[]
+  milestones: string[]
+  readmeMarkdown: string
+  publishedUrl?: string | null
+}
+
+type SavedBlueprintSet = {
+  id: string
+  targetRole: string
+  experienceLevel: string
+  focusArea: string
+  skills: string[]
+  blueprints: ProjectBlueprint[]
+  createdAt: string
+}
+
+const EXPERIENCE_LEVELS = ['Student / Entry', 'Junior / New Grad', 'Mid-Level', 'Senior']
 
 function RepoDossierCard({ dossier }: { dossier: RepoDossier }) {
   const cleanUrl = dossier.htmlUrl.replace(/^https?:\/\//, '')
@@ -155,10 +193,15 @@ function RepoDossierCard({ dossier }: { dossier: RepoDossier }) {
 export function SprintView({
   initialHandle = '',
   initialTargetRole = '',
+  initialSkills = [],
 }: {
   initialHandle?: string
   initialTargetRole?: string
+  initialSkills?: string[]
 }) {
+  const [mode, setMode] = useState<'audit' | 'blueprint'>('audit')
+
+  // Audit mode state
   const [profile, setProfile] = useState(initialHandle)
   const [targetRole, setTargetRole] = useState(initialTargetRole)
   const [loading, setLoading] = useState(false)
@@ -169,6 +212,35 @@ export function SprintView({
   const [dossierCache, setDossierCache] = useState<Record<string, RepoDossier>>({})
   const [loadingRepo, setLoadingRepo] = useState<string | null>(null)
   const [repoError, setRepoError] = useState('')
+
+  // Blueprint mode state
+  const [blueprintTargetRole, setBlueprintTargetRole] = useState(
+    initialTargetRole || 'Full-Stack Software Engineer',
+  )
+  const [blueprintSkills, setBlueprintSkills] = useState(initialSkills.join(', '))
+  const [experienceLevel, setExperienceLevel] = useState('Student / Entry')
+  const [focusArea, setFocusArea] = useState('')
+  const [blueprintSets, setBlueprintSets] = useState<SavedBlueprintSet[]>([])
+  const [activeBlueprintSet, setActiveBlueprintSet] = useState<SavedBlueprintSet | null>(null)
+  const [generatingBlueprints, setGeneratingBlueprints] = useState(false)
+  const [blueprintError, setBlueprintError] = useState('')
+  const [expandedReadmeId, setExpandedReadmeId] = useState<string | null>(null)
+  const [copiedBlueprintId, setCopiedBlueprintId] = useState<string | null>(null)
+
+  // Publish to GitHub modal state
+  const [publishTarget, setPublishTarget] = useState<{
+    setId: string
+    blueprint: ProjectBlueprint
+  } | null>(null)
+  const [publishRepoName, setPublishRepoName] = useState('')
+  const [publishDescription, setPublishDescription] = useState('')
+  const [publishPrivate, setPublishPrivate] = useState(false)
+  const [publishReadme, setPublishReadme] = useState('')
+  const [publishToken, setPublishToken] = useState('')
+  const [publishing, setPublishing] = useState(false)
+  const [publishError, setPublishError] = useState('')
+  const [publishedRepoUrl, setPublishedRepoUrl] = useState('')
+  const [copiedFallbackId, setCopiedFallbackId] = useState(false)
 
   async function loadSavedAudits() {
     try {
@@ -185,9 +257,139 @@ export function SprintView({
     }
   }
 
+  async function loadSavedBlueprints() {
+    try {
+      const response = await fetch('/api/github-blueprint', { cache: 'no-store' })
+      if (!response.ok) return
+      const payload = (await response.json()) as { blueprintSets?: SavedBlueprintSet[] }
+      const list = Array.isArray(payload.blueprintSets) ? payload.blueprintSets : []
+      setBlueprintSets(list)
+      if (list.length > 0) {
+        setActiveBlueprintSet((current) => current ?? list[0])
+      }
+    } catch {
+      // Keep interactive form usable even if history cannot be loaded.
+    }
+  }
+
   useEffect(() => {
     void loadSavedAudits()
+    void loadSavedBlueprints()
   }, [])
+
+  async function handleGenerateBlueprints(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setGeneratingBlueprints(true)
+    setBlueprintError('')
+    try {
+      const response = await fetch('/api/github-blueprint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetRole: blueprintTargetRole.trim() || 'Software Engineer',
+          skills: blueprintSkills
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          experienceLevel,
+          focusArea: focusArea.trim(),
+        }),
+      })
+      const payload = (await response.json()) as { set?: SavedBlueprintSet; error?: string }
+      if (!response.ok || !payload.set) {
+        throw new Error(payload.error || 'Could not generate project blueprints.')
+      }
+      const createdSet = payload.set
+      setActiveBlueprintSet(createdSet)
+      setBlueprintSets((prev) => [createdSet, ...prev.filter((s) => s.id !== createdSet.id)])
+      setExpandedReadmeId(createdSet.blueprints[0]?.id ?? null)
+    } catch (caught) {
+      setBlueprintError(
+        caught instanceof Error ? caught.message : 'Could not generate project blueprints.',
+      )
+    } finally {
+      setGeneratingBlueprints(false)
+    }
+  }
+
+  function openPublishModal(setId: string, blueprint: ProjectBlueprint) {
+    setPublishTarget({ setId, blueprint })
+    setPublishRepoName(blueprint.repoName)
+    setPublishDescription(blueprint.tagline.slice(0, 240))
+    setPublishPrivate(false)
+    setPublishReadme(blueprint.readmeMarkdown)
+    setPublishToken('')
+    setPublishError('')
+    setPublishedRepoUrl(blueprint.publishedUrl || '')
+    setCopiedFallbackId(false)
+  }
+
+  async function handlePublishToGitHub(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!publishTarget) return
+    setPublishing(true)
+    setPublishError('')
+    try {
+      const response = await fetch('/api/github-blueprint/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: publishToken.trim(),
+          repoName: publishRepoName.trim(),
+          description: publishDescription.trim(),
+          isPrivate: publishPrivate,
+          readmeMarkdown: publishReadme,
+          setId: publishTarget.setId,
+          blueprintId: publishTarget.blueprint.id,
+        }),
+      })
+      const payload = (await response.json()) as { repoUrl?: string; error?: string }
+      if (!response.ok || !payload.repoUrl) {
+        throw new Error(payload.error || 'Could not create GitHub repository.')
+      }
+      const createdUrl = payload.repoUrl
+      setPublishedRepoUrl(createdUrl)
+      setPublishToken('')
+
+      const updateBpList = (list: ProjectBlueprint[]) =>
+        list.map((bp) =>
+          bp.id === publishTarget.blueprint.id
+            ? { ...bp, publishedUrl: createdUrl, repoName: publishRepoName.trim() }
+            : bp,
+        )
+
+      setActiveBlueprintSet((curr) =>
+        curr && curr.id === publishTarget.setId
+          ? { ...curr, blueprints: updateBpList(curr.blueprints) }
+          : curr,
+      )
+      setBlueprintSets((prev) =>
+        prev.map((set) =>
+          set.id === publishTarget.setId
+            ? { ...set, blueprints: updateBpList(set.blueprints) }
+            : set,
+        ),
+      )
+    } catch (caught) {
+      setPublishError(
+        caught instanceof Error ? caught.message : 'Could not publish repository to GitHub.',
+      )
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  async function copyReadmeText(blueprintId: string, markdown: string) {
+    try {
+      await navigator.clipboard.writeText(markdown)
+      setCopiedBlueprintId(blueprintId)
+      window.setTimeout(() => {
+        setCopiedBlueprintId((curr) => (curr === blueprintId ? null : curr))
+      }, 1800)
+    } catch {
+      // Ignore clipboard failures.
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -283,12 +485,49 @@ export function SprintView({
   return (
     <main className="mx-auto max-w-6xl pb-12">
       <header className="mb-6">
-        <p className="eyebrow">SECTION II · CODE DEPTH VERIFICATION</p>
-        <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">GitHub Depth Audit</h1>
+        <p className="eyebrow">SECTION II · CODE DEPTH &amp; PORTFOLIO BUILDER</p>
+        <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">GitHub Studio</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-[#5C554C]">
-          Crawl every public repository on a GitHub profile, rank the top 5 highest-potential projects, and click any repository to open its code-depth dossier.
+          Audit existing public repositories for architectural depth, or generate build-ready project blueprints and initialize them on GitHub.
         </p>
+
+        {/* Dual Mode Switcher */}
+        <div
+          role="tablist"
+          aria-label="GitHub Studio mode"
+          className="mt-5 flex flex-wrap gap-2 border-b border-[#DCD4C3] pb-4"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'audit'}
+            onClick={() => setMode('audit')}
+            className={`inline-flex items-center gap-2 border px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] transition ${
+              mode === 'audit'
+                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245] hover:text-[#181715]'
+            }`}
+          >
+            <FolderGit2 size={13} /> AUDIT MODE
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'blueprint'}
+            onClick={() => setMode('blueprint')}
+            className={`inline-flex items-center gap-2 border px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] transition ${
+              mode === 'blueprint'
+                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245] hover:text-[#181715]'
+            }`}
+          >
+            <Compass size={13} /> BLUEPRINT MODE
+          </button>
+        </div>
       </header>
+
+      {mode === 'audit' ? (
+        <>
 
       <section className="border border-[#C8BC9F] bg-[#FCFBF8] p-5 sm:p-6">
         <form onSubmit={handleSubmit} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
@@ -373,6 +612,22 @@ export function SprintView({
           <p className="mx-auto mt-1.5 max-w-lg text-xs leading-6 text-[#5C554C]">
             Enter a GitHub username or profile URL above to crawl all public repositories, rank the top 5 highest-potential projects, and inspect any repository in depth.
           </p>
+        </div>
+      )}
+
+      {result && report && (result.repositoryCount <= 2 || report.architecturalDepth < 55) && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-[#BFA97E] bg-[#F7F4EC] px-5 py-3.5">
+          <p className="text-xs text-[#181715]">
+            <strong className="font-medium">Early-stage or light GitHub profile detected:</strong>{' '}
+            Switch to Blueprint Mode to generate role-aligned portfolio project plans and commit starter READMEs straight to GitHub.
+          </p>
+          <button
+            type="button"
+            onClick={() => setMode('blueprint')}
+            className="shrink-0 border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+          >
+            SWITCH TO BLUEPRINT MODE →
+          </button>
         </div>
       )}
 
@@ -643,6 +898,504 @@ export function SprintView({
             </div>
           )}
         </article>
+      )}
+        </>
+      ) : (
+        <div className="space-y-6">
+          {/* Blueprint Generator Form */}
+          <section className="border border-[#C8BC9F] bg-[#FCFBF8] p-5 sm:p-6">
+            <form onSubmit={handleGenerateBlueprints} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                    TARGET ROLE
+                  </span>
+                  <input
+                    value={blueprintTargetRole}
+                    onChange={(event) => setBlueprintTargetRole(event.target.value)}
+                    placeholder="e.g. Backend Engineer, Full-Stack Developer"
+                    required
+                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                    EXPERIENCE LEVEL
+                  </span>
+                  <select
+                    value={experienceLevel}
+                    onChange={(event) => setExperienceLevel(event.target.value)}
+                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none focus:border-[#181715]"
+                  >
+                    {EXPERIENCE_LEVELS.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                    TECH STACK / SKILLS
+                  </span>
+                  <input
+                    value={blueprintSkills}
+                    onChange={(event) => setBlueprintSkills(event.target.value)}
+                    placeholder="TypeScript, Next.js, PostgreSQL, Python"
+                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                    FOCUS DOMAIN (OPTIONAL)
+                  </span>
+                  <input
+                    value={focusArea}
+                    onChange={(event) => setFocusArea(event.target.value)}
+                    placeholder="e.g. Fintech, Developer Tools, AI Agents, Healthcare"
+                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <p className="text-xs text-[#5C554C]">
+                  Generates 3 tailored architecture blueprints with complete README.md starters you can publish directly to GitHub.
+                </p>
+                <button
+                  type="submit"
+                  disabled={generatingBlueprints || !blueprintTargetRole.trim()}
+                  className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:opacity-60"
+                >
+                  {generatingBlueprints && <LoaderCircle size={13} className="animate-spin" />}
+                  {generatingBlueprints ? 'GENERATING…' : 'GENERATE BLUEPRINTS'}
+                </button>
+              </div>
+            </form>
+
+            {blueprintError && (
+              <p role="alert" className="mt-4 border border-[#D6BEA0] bg-[#FBF5EC] px-4 py-3 text-xs text-[#8B4A2B]">
+                {blueprintError}
+              </p>
+            )}
+          </section>
+
+          {/* Saved Blueprint Sets History */}
+          {blueprintSets.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                SAVED BLUEPRINT SETS
+              </span>
+              {blueprintSets.map((set) => {
+                const isSelected = activeBlueprintSet?.id === set.id
+                return (
+                  <button
+                    key={set.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveBlueprintSet(set)
+                      setExpandedReadmeId(null)
+                    }}
+                    className={`border px-3 py-1.5 text-xs transition ${
+                      isSelected
+                        ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                        : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245] hover:text-[#181715]'
+                    }`}
+                  >
+                    {set.targetRole} · {set.experienceLevel}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {!activeBlueprintSet && !generatingBlueprints && (
+            <div className="border border-dashed border-[#C8BC9F] bg-[#FCFBF8] px-6 py-12 text-center">
+              <Compass size={22} className="mx-auto text-[#8C7245]" />
+              <p className="mt-3 font-serif text-2xl text-[#181715]">
+                Build your engineering proof from scratch
+              </p>
+              <p className="mx-auto mt-1.5 max-w-lg text-xs leading-6 text-[#5C554C]">
+                Tell us your target role and tech stack above to generate 3 realistic project blueprints with full README specs you can publish straight to your GitHub account.
+              </p>
+            </div>
+          )}
+
+          {activeBlueprintSet && (
+            <div className="space-y-4">
+              {activeBlueprintSet.blueprints.map((bp, index) => {
+                const showReadme = expandedReadmeId === bp.id
+                return (
+                  <article key={bp.id} className="border border-[#C8BC9F] bg-[#FCFBF8] p-6 sm:p-7">
+                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5DEC9] pb-5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                          <span>{String(index + 1).padStart(2, '0')}</span>
+                          <span>·</span>
+                          <span>{bp.difficulty}</span>
+                          <span>·</span>
+                          <span>{bp.estimatedHours}</span>
+                          {bp.publishedUrl && (
+                            <a
+                              href={bp.publishedUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] text-[#181715] hover:border-[#181715]"
+                            >
+                              PUBLISHED ON GITHUB <ArrowUpRight size={10} />
+                            </a>
+                          )}
+                        </div>
+
+                        <h2 className="mt-1.5 font-serif text-2xl text-[#181715] sm:text-3xl">
+                          {bp.title}
+                        </h2>
+                        <p className="mt-0.5 font-mono text-xs text-[#6B6358]">{bp.repoName}</p>
+                        <p className="mt-2 text-xs leading-6 text-[#4A443C]">{bp.tagline}</p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openPublishModal(activeBlueprintSet.id, bp)}
+                          className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+                        >
+                          <GitBranch size={12} /> ADD TO GITHUB
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedReadmeId((curr) => (curr === bp.id ? null : bp.id))
+                          }
+                          className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-3.5 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                        >
+                          {showReadme ? 'HIDE README.MD' : 'PREVIEW README.MD'}
+                          {showReadme ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void copyReadmeText(bp.id, bp.readmeMarkdown)}
+                          className="inline-flex items-center gap-1.5 border border-[#DCD4C3] bg-[#F7F4EC] px-3 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                        >
+                          {copiedBlueprintId === bp.id ? (
+                            <Check size={12} className="text-[#8C7245]" />
+                          ) : (
+                            <Clipboard size={12} />
+                          )}
+                          {copiedBlueprintId === bp.id ? 'COPIED' : 'COPY README'}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 space-y-5">
+                      <div>
+                        <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                          WHY IT STANDS OUT
+                        </p>
+                        <p className="mt-1.5 text-xs leading-6 text-[#181715]">{bp.whyItStandsOut}</p>
+                      </div>
+
+                      <div>
+                        <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                          TECH STACK
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {bp.techStack.map((tech) => (
+                            <span
+                              key={tech}
+                              className="border border-[#C8BC9F] bg-[#F2EDE3] px-2.5 py-1 text-[11px] text-[#181715]"
+                            >
+                              {tech}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid gap-5 border-t border-[#E5DEC9] pt-5 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                            ARCHITECTURE HIGHLIGHTS
+                          </p>
+                          <ul className="mt-2 space-y-1.5 text-xs leading-6 text-[#181715]">
+                            {bp.architectureHighlights.map((item, hi) => (
+                              <li key={hi} className="flex gap-2">
+                                <span className="text-[#8C7245]">—</span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div>
+                          <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                            BUILD MILESTONES
+                          </p>
+                          <ol className="mt-2 space-y-1.5 text-xs leading-6 text-[#181715]">
+                            {bp.milestones.map((item, mi) => (
+                              <li key={mi} className="flex gap-2">
+                                <span className="font-serif text-[#8C7245]">
+                                  {String(mi + 1).padStart(2, '0')}
+                                </span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      </div>
+
+                      {showReadme && (
+                        <div className="border-t border-[#E5DEC9] pt-5">
+                          <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                            README.MD PREVIEW
+                          </p>
+                          <div className="mt-2 border border-[#DCD4C3] bg-[#F7F4EC] p-4">
+                            <pre className="whitespace-pre-wrap font-mono text-xs leading-6 text-[#181715]">
+                              {bp.readmeMarkdown}
+                            </pre>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Publish Blueprint to GitHub Modal */}
+      {publishTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="publish-github-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#181715]/40 p-4 backdrop-blur-[1px]"
+          onClick={() => !publishing && setPublishTarget(null)}
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto border border-[#BFA97E] bg-[#FCFBF8] p-6"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[#E5DEC9] pb-4">
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                  GITHUB REPOSITORY INITIALIZER
+                </p>
+                <h2 id="publish-github-title" className="mt-1 font-serif text-2xl text-[#181715]">
+                  Commit Blueprint README to GitHub
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => setPublishTarget(null)}
+                aria-label="Close publish modal"
+                className="border border-[#DCD4C3] p-1.5 text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {publishedRepoUrl ? (
+              <div className="mt-5 space-y-4">
+                <div className="border border-[#BFA97E] bg-[#F2EDE3] p-5">
+                  <p className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                    <Check size={13} /> REPOSITORY CREATED &amp; README COMMITTED
+                  </p>
+                  <p className="mt-2 text-xs text-[#181715]">
+                    Your starter repository and project README.md are now live on GitHub.
+                  </p>
+                  <a
+                    href={publishedRepoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+                  >
+                    OPEN REPO ON GITHUB <ArrowUpRight size={12} />
+                  </a>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setPublishTarget(null)}
+                    className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                  >
+                    DONE
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={(event) => void handlePublishToGitHub(event)} className="mt-4 space-y-4 text-xs">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="publish-repo-name"
+                      className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                    >
+                      REPOSITORY NAME
+                    </label>
+                    <input
+                      id="publish-repo-name"
+                      type="text"
+                      required
+                      value={publishRepoName}
+                      onChange={(event) => setPublishRepoName(event.target.value)}
+                      className="mt-1 w-full border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-2 font-mono text-xs text-[#181715] outline-none focus:border-[#181715]"
+                    />
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                      VISIBILITY
+                    </p>
+                    <div className="mt-1 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPublishPrivate(false)}
+                        className={`flex-1 border py-2 text-[10px] font-medium uppercase tracking-[0.13em] ${
+                          !publishPrivate
+                            ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                            : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C]'
+                        }`}
+                      >
+                        PUBLIC REPO
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPublishPrivate(true)}
+                        className={`flex-1 border py-2 text-[10px] font-medium uppercase tracking-[0.13em] ${
+                          publishPrivate
+                            ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                            : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C]'
+                        }`}
+                      >
+                        PRIVATE REPO
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="publish-description"
+                    className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                  >
+                    REPOSITORY DESCRIPTION
+                  </label>
+                  <input
+                    id="publish-description"
+                    type="text"
+                    value={publishDescription}
+                    onChange={(event) => setPublishDescription(event.target.value)}
+                    className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="publish-readme"
+                    className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                  >
+                    README.MD CONTENT
+                  </label>
+                  <textarea
+                    id="publish-readme"
+                    rows={8}
+                    required
+                    value={publishReadme}
+                    onChange={(event) => setPublishReadme(event.target.value)}
+                    className="mt-1 w-full border border-[#DCD4C3] bg-[#F7F4EC] p-3 font-mono text-xs leading-5 text-[#181715] outline-none focus:border-[#181715]"
+                  />
+                </div>
+
+                <div className="border border-[#E5DEC9] bg-[#F7F4EC] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="publish-token"
+                      className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                    >
+                      GITHUB PERSONAL ACCESS TOKEN
+                    </label>
+                    <a
+                      href="https://github.com/settings/tokens/new?scopes=repo&description=VettedStack+Blueprint"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#181715] underline decoration-[#C8BC9F] underline-offset-4 hover:decoration-[#181715]"
+                    >
+                      GENERATE TOKEN ON GITHUB <ArrowUpRight size={10} />
+                    </a>
+                  </div>
+                  <input
+                    id="publish-token"
+                    type="password"
+                    required
+                    value={publishToken}
+                    onChange={(event) => setPublishToken(event.target.value)}
+                    placeholder="ghp_... or github_pat_..."
+                    className="mt-1.5 w-full border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                  />
+                  <p className="mt-1.5 text-[11px] text-[#5C554C]">
+                    Used once to create your repository and commit README.md — never stored on VettedStack.
+                  </p>
+                </div>
+
+                {publishError && (
+                  <p role="alert" className="border border-[#D6BEA0] bg-[#FBF5EC] px-3.5 py-2.5 text-xs text-[#8B4A2B]">
+                    {publishError}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DEC9] pt-4">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(publishReadme)
+                        setCopiedFallbackId(true)
+                      } catch {
+                        // Ignore clipboard failures.
+                      }
+                      window.open(
+                        `https://github.com/new?name=${encodeURIComponent(publishRepoName)}&description=${encodeURIComponent(publishDescription)}`,
+                        '_blank',
+                        'noopener,noreferrer',
+                      )
+                    }}
+                    className="inline-flex items-center gap-1.5 border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-[10px] font-medium uppercase tracking-[0.13em] text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+                  >
+                    {copiedFallbackId ? 'COPIED README · OPENING' : 'COPY README & OPEN GITHUB.COM/NEW'}{' '}
+                    <ArrowUpRight size={11} />
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={publishing}
+                      onClick={() => setPublishTarget(null)}
+                      className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={publishing || !publishToken.trim()}
+                      className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
+                    >
+                      {publishing && <LoaderCircle size={12} className="animate-spin" />}
+                      {publishing ? 'PUBLISHING…' : 'CREATE REPO & COMMIT README'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
       )}
     </main>
   )
