@@ -67,16 +67,20 @@ export function buildDefaultProfileLabel(answers: OnboardingAnswers, index = 0) 
   return `Profile ${roman}: ${roles}`.slice(0, 80)
 }
 
+async function selectUserProfilesRaw(userId: string): Promise<SavedCalibrationProfile[]> {
+  const db = await ensureCalibrationProfilesTable()
+  const result = await db.execute(sql`SELECT id, user_id, label, answers, scrape_interval_hours, last_scraped_at, cached_jobs, saved_job_ids, is_active, updated_at
+      FROM calibration_profiles
+      WHERE user_id = ${userId}
+      ORDER BY is_active DESC, updated_at DESC`)
+  return (result.rows as ProfileRow[]).map(mapRow)
+}
+
 export async function listUserProfiles(userId: string): Promise<SavedCalibrationProfile[]> {
   if (!process.env.DATABASE_URL) return []
   try {
     const db = await ensureCalibrationProfilesTable()
-    const result = await db.execute(sql`SELECT id, user_id, label, answers, scrape_interval_hours, last_scraped_at, cached_jobs, saved_job_ids, is_active, updated_at
-      FROM calibration_profiles
-      WHERE user_id = ${userId}
-      ORDER BY is_active DESC, updated_at DESC`)
-
-    const rows = (result.rows as ProfileRow[]).map(mapRow)
+    const rows = await selectUserProfilesRaw(userId)
     if (rows.length > 0) return rows
 
     // Seamless one-time migration from legacy single-row onboarding_profiles table.
@@ -206,10 +210,18 @@ export async function updateProfileSettings(
 export async function deleteUserProfile(userId: string, profileId: string) {
   const db = await ensureCalibrationProfilesTable()
   await db.execute(sql`DELETE FROM calibration_profiles WHERE id = ${profileId} AND user_id = ${userId}`)
-  const remaining = await listUserProfiles(userId)
-  if (remaining.length > 0 && !remaining.some((p) => p.isActive)) {
-    await updateProfileSettings(userId, remaining[0].id, { isActive: true })
-    return listUserProfiles(userId)
+  const remaining = await selectUserProfilesRaw(userId)
+
+  if (remaining.length === 0) {
+    // Remove legacy single-profile row so deleting the last saved profile does not auto-resurrect it.
+    await db.delete(onboardingProfiles).where(eq(onboardingProfiles.userId, userId))
+    return []
   }
+
+  if (!remaining.some((p) => p.isActive)) {
+    await updateProfileSettings(userId, remaining[0].id, { isActive: true })
+    return selectUserProfilesRaw(userId)
+  }
+
   return remaining
 }

@@ -121,6 +121,7 @@ export function SettingsView({
   const [settingsMessage, setSettingsMessage] = useState('')
   const [settingsError, setSettingsError] = useState('')
   const [busyProfileId, setBusyProfileId] = useState<string | null>(null)
+  const [profileActionError, setProfileActionError] = useState('')
 
   // In-page profile tabs state
   const [openProfileIds, setOpenProfileIds] = useState<string[]>([])
@@ -502,14 +503,20 @@ export function SettingsView({
 
   async function setActiveProfile(profileId: string) {
     setBusyProfileId(profileId)
+    setProfileActionError('')
     try {
       const response = await fetch('/api/profiles', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId, isActive: true }),
       })
-      const payload = (await response.json()) as { profiles?: SavedCalibrationProfile[] }
-      if (response.ok && Array.isArray(payload.profiles)) setProfiles(payload.profiles)
+      const payload = (await response.json()) as { profiles?: SavedCalibrationProfile[]; error?: string }
+      if (!response.ok || !Array.isArray(payload.profiles)) {
+        throw new Error(payload.error || 'Could not activate profile.')
+      }
+      setProfiles(payload.profiles)
+    } catch (caught) {
+      setProfileActionError(caught instanceof Error ? caught.message : 'Could not activate profile.')
     } finally {
       setBusyProfileId(null)
     }
@@ -517,14 +524,20 @@ export function SettingsView({
 
   async function updateInterval(profileId: string, hours: 0 | 24 | 48 | 72) {
     setBusyProfileId(profileId)
+    setProfileActionError('')
     try {
       const response = await fetch('/api/profiles', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId, scrapeIntervalHours: hours }),
       })
-      const payload = (await response.json()) as { profiles?: SavedCalibrationProfile[] }
-      if (response.ok && Array.isArray(payload.profiles)) setProfiles(payload.profiles)
+      const payload = (await response.json()) as { profiles?: SavedCalibrationProfile[]; error?: string }
+      if (!response.ok || !Array.isArray(payload.profiles)) {
+        throw new Error(payload.error || 'Could not update auto-scan interval.')
+      }
+      setProfiles(payload.profiles)
+    } catch (caught) {
+      setProfileActionError(caught instanceof Error ? caught.message : 'Could not update auto-scan interval.')
     } finally {
       setBusyProfileId(null)
     }
@@ -532,15 +545,19 @@ export function SettingsView({
 
   async function deleteSavedProfile(profileId: string) {
     setBusyProfileId(profileId)
+    setProfileActionError('')
     try {
       const response = await fetch(`/api/profiles?id=${encodeURIComponent(profileId)}`, {
         method: 'DELETE',
       })
-      const payload = (await response.json()) as { profiles?: SavedCalibrationProfile[] }
-      if (response.ok && Array.isArray(payload.profiles)) {
-        setProfiles(payload.profiles)
-        closeProfileTab(profileId)
+      const payload = (await response.json()) as { profiles?: SavedCalibrationProfile[]; error?: string }
+      if (!response.ok || !Array.isArray(payload.profiles)) {
+        throw new Error(payload.error || 'Could not delete profile.')
       }
+      setProfiles(payload.profiles)
+      closeProfileTab(profileId)
+    } catch (caught) {
+      setProfileActionError(caught instanceof Error ? caught.message : 'Could not delete profile.')
     } finally {
       setBusyProfileId(null)
     }
@@ -1487,6 +1504,12 @@ export function SettingsView({
               </Link>
             </div>
 
+            {profileActionError && (
+              <p role="alert" className="mt-4 border border-[#D6BEA0] bg-[#FBF5EC] px-3.5 py-2.5 text-xs text-[#8B4A2B]">
+                {profileActionError}
+              </p>
+            )}
+
             {profiles.length === 0 ? (
               <p className="mt-4 text-xs text-[#5C554C]">
                 No calibration profiles saved yet. Complete Calibration on the home tab to save your first resume or preference set.
@@ -1549,7 +1572,7 @@ export function SettingsView({
                         disabled={busyProfileId === prof.id}
                         onClick={() => void deleteSavedProfile(prof.id)}
                         aria-label={`Delete ${prof.label}`}
-                        className="border border-[#D6BEA0] bg-[#FBF5EC] p-2 text-[#8B4A2B] hover:border-[#8B4A2B] disabled:opacity-50"
+                        className="inline-flex size-8 items-center justify-center border border-[#D6BEA0] bg-[#FBF5EC] text-[#8B4A2B] hover:border-[#8B4A2B] disabled:opacity-50"
                       >
                         <Trash2 size={13} />
                       </button>
