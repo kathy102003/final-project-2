@@ -6,6 +6,7 @@ import { getAuthSession } from '@/lib/auth-session'
 import { listUserProfiles, updateProfileSettings } from '@/lib/calibration-profiles'
 import { getDb } from '@/lib/db'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
+import { buildCompanyLogoCandidates } from '@/lib/company-logo'
 import { scoreMatchedRoles, type RawJobForMatching } from '@/lib/role-ledger'
 
 export const runtime = 'nodejs'
@@ -70,18 +71,27 @@ async function querySerpApiOnce(apiKey: string, q: string, location: string): Pr
     const shareLink = typeof job.share_link === 'string' && job.share_link.startsWith('http')
       ? job.share_link
       : undefined
+    const companyName = (job.company_name || 'Company not listed').trim().slice(0, 160)
+    const logoCandidates = buildCompanyLogoCandidates({
+      company: companyName,
+      primaryLogo: job.thumbnail,
+      applyUrls: [
+        ...(Array.isArray(job.apply_options) ? job.apply_options.map((opt) => opt.link) : []),
+        shareLink,
+      ],
+    })
 
     return {
       id: job.job_id || `${job.company_name || 'job'}-${index}-${job.title || q}`,
       title: (job.title || 'Software Engineer').trim().slice(0, 180),
-      company: (job.company_name || 'Company not listed').trim().slice(0, 160),
+      company: companyName,
       location: (job.location || location || 'United States').trim().slice(0, 160),
       description: (job.description || '').trim().slice(0, 4000),
       posted: (job.detected_extensions?.posted_at || 'Recently posted').trim().slice(0, 80),
       scheduleType: (job.detected_extensions?.schedule_type || '').trim().slice(0, 80),
       salary: (job.detected_extensions?.salary || '').trim().slice(0, 120),
       source: (job.via || 'Google Jobs via SerpApi').trim().slice(0, 120),
-      logo: typeof job.thumbnail === 'string' && job.thumbnail.startsWith('https') ? job.thumbnail : null,
+      logo: logoCandidates[0] ?? null,
       applyUrl: applyLink || shareLink || null,
     }
   })

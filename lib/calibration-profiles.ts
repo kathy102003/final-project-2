@@ -129,6 +129,7 @@ export async function createOrUpdateUserProfile(
     ON CONFLICT (id) DO UPDATE SET
       label = EXCLUDED.label,
       answers = EXCLUDED.answers,
+      scrape_interval_hours = EXCLUDED.scrape_interval_hours,
       is_active = true,
       updated_at = now()
     RETURNING id, user_id, label, answers, scrape_interval_hours, last_scraped_at, cached_jobs, saved_job_ids, is_active, updated_at`)

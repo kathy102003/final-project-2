@@ -58,10 +58,7 @@ export function CalibrationWorkspace({
         profiles={profiles}
         activeProfile={activeProfile}
         guestProfile={guestProfile}
-        onEditPreferences={() => {
-          setEditingProfileId(activeProfile?.id ?? null)
-          setViewMode('wizard')
-        }}
+        onGuestProfileUpdated={(updated) => setGuestProfile(updated)}
         onNewProfile={() => {
           setEditingProfileId(null)
           setViewMode('wizard')
