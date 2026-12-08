@@ -960,8 +960,8 @@ export function RoleLedgerView({
       {/* Indeed-Style Master-Detail Split View */}
       {visibleRoles.length > 0 && (
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(320px,40%)_minmax(0,1fr)]">
-          {/* Left Scrollable Job List */}
-          <div className="space-y-2.5 lg:max-h-[calc(100vh-200px)] lg:overflow-y-auto lg:pr-1">
+          {/* Left Job List (scrolls naturally with page) */}
+          <div className="space-y-2.5">
             {visibleRoles.map((role) => {
               const isSelectedDesktop = activeRole?.id === role.id
               const isMobileExpanded = mobileExpandedId === role.id
@@ -1052,7 +1052,7 @@ export function RoleLedgerView({
 
           {/* Right Sticky Detail Panel (Desktop) */}
           {activeRole && (
-            <aside className="hidden border border-[#BFA97E] bg-[#FCFBF8] lg:sticky lg:top-[84px] lg:block lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
+            <aside className="hidden border border-[#BFA97E] bg-[#FCFBF8] lg:sticky lg:top-[84px] lg:block lg:max-h-[calc(100vh-108px)] lg:overflow-y-auto">
               {/* Detail Header */}
               <div className="border-b border-[#E5DEC9] p-6">
                 <div className="flex items-start justify-between gap-4">
