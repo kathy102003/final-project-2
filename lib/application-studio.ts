@@ -55,6 +55,7 @@ export type TailoredPacket = {
 
 export type SavedApplication = {
   id: string
+  profileId: string | null
   jobId: string
   jobTitle: string
   company: string
@@ -68,6 +69,7 @@ export type SavedApplication = {
 type SavedApplicationRow = {
   id: string
   user_id: string
+  profile_id: string | null
   job_id: string
   job_title: string
   company: string
@@ -81,6 +83,7 @@ type SavedApplicationRow = {
 function mapRow(row: SavedApplicationRow): SavedApplication {
   return {
     id: row.id,
+    profileId: row.profile_id ?? null,
     jobId: row.job_id,
     jobTitle: row.job_title,
     company: row.company,
@@ -97,6 +100,7 @@ export async function ensureSavedApplicationsTable() {
   await db.execute(sql`CREATE TABLE IF NOT EXISTS saved_applications (
     id text PRIMARY KEY,
     user_id text NOT NULL,
+    profile_id text,
     job_id text NOT NULL,
     job_title text NOT NULL,
     company text NOT NULL,
@@ -106,17 +110,38 @@ export async function ensureSavedApplicationsTable() {
     packet jsonb NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
   )`)
+  await db.execute(sql`ALTER TABLE saved_applications ADD COLUMN IF NOT EXISTS profile_id text`)
   return db
 }
 
-export async function listUserApplications(userId: string): Promise<SavedApplication[]> {
+export async function adoptLegacyApplicationsForProfile(userId: string, profileId: string) {
+  if (!process.env.DATABASE_URL || !profileId) return
+  try {
+    const db = await ensureSavedApplicationsTable()
+    await db.execute(sql`UPDATE saved_applications
+      SET profile_id = ${profileId}
+      WHERE user_id = ${userId} AND profile_id IS NULL`)
+  } catch (error) {
+    console.warn('Could not assign legacy applications to profile', error)
+  }
+}
+
+export async function listUserApplications(
+  userId: string,
+  profileId?: string | null,
+): Promise<SavedApplication[]> {
   if (!process.env.DATABASE_URL) return []
   try {
     const db = await ensureSavedApplicationsTable()
-    const result = await db.execute(sql`SELECT id, user_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at
-      FROM saved_applications
-      WHERE user_id = ${userId}
-      ORDER BY updated_at DESC`)
+    const result = profileId
+      ? await db.execute(sql`SELECT id, user_id, profile_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at
+          FROM saved_applications
+          WHERE user_id = ${userId} AND profile_id = ${profileId}
+          ORDER BY updated_at DESC`)
+      : await db.execute(sql`SELECT id, user_id, profile_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at
+          FROM saved_applications
+          WHERE user_id = ${userId}
+          ORDER BY updated_at DESC`)
     return (result.rows as SavedApplicationRow[]).map(mapRow)
   } catch (error) {
     console.warn('Could not list saved applications', error)
@@ -124,14 +149,23 @@ export async function listUserApplications(userId: string): Promise<SavedApplica
   }
 }
 
-export async function findUserApplicationByJobId(userId: string, jobId: string): Promise<SavedApplication | null> {
+export async function findUserApplicationByJobId(
+  userId: string,
+  jobId: string,
+  profileId?: string | null,
+): Promise<SavedApplication | null> {
   if (!process.env.DATABASE_URL) return null
   try {
     const db = await ensureSavedApplicationsTable()
-    const result = await db.execute(sql`SELECT id, user_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at
-      FROM saved_applications
-      WHERE user_id = ${userId} AND job_id = ${jobId}
-      LIMIT 1`)
+    const result = profileId
+      ? await db.execute(sql`SELECT id, user_id, profile_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at
+          FROM saved_applications
+          WHERE user_id = ${userId} AND job_id = ${jobId} AND profile_id = ${profileId}
+          LIMIT 1`)
+      : await db.execute(sql`SELECT id, user_id, profile_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at
+          FROM saved_applications
+          WHERE user_id = ${userId} AND job_id = ${jobId}
+          LIMIT 1`)
     const row = result.rows[0] as SavedApplicationRow | undefined
     return row ? mapRow(row) : null
   } catch (error) {
@@ -143,6 +177,7 @@ export async function findUserApplicationByJobId(userId: string, jobId: string):
 export async function upsertUserApplication(
   userId: string,
   params: {
+    profileId: string | null
     jobId: string
     jobTitle: string
     company: string
@@ -153,13 +188,14 @@ export async function upsertUserApplication(
   },
 ): Promise<SavedApplication> {
   const db = await ensureSavedApplicationsTable()
-  const existing = await findUserApplicationByJobId(userId, params.jobId)
+  const existing = await findUserApplicationByJobId(userId, params.jobId, params.profileId)
   const id = existing?.id || crypto.randomUUID()
   const packetJson = JSON.stringify(params.packet)
 
-  const result = await db.execute(sql`INSERT INTO saved_applications (id, user_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at)
-    VALUES (${id}, ${userId}, ${params.jobId}, ${params.jobTitle}, ${params.company}, ${params.location}, ${params.applyUrl}, ${params.matchScore}, ${packetJson}::jsonb, now())
+  const result = await db.execute(sql`INSERT INTO saved_applications (id, user_id, profile_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at)
+    VALUES (${id}, ${userId}, ${params.profileId}, ${params.jobId}, ${params.jobTitle}, ${params.company}, ${params.location}, ${params.applyUrl}, ${params.matchScore}, ${packetJson}::jsonb, now())
     ON CONFLICT (id) DO UPDATE SET
+      profile_id = EXCLUDED.profile_id,
       job_title = EXCLUDED.job_title,
       company = EXCLUDED.company,
       location = EXCLUDED.location,
@@ -167,7 +203,7 @@ export async function upsertUserApplication(
       match_score = EXCLUDED.match_score,
       packet = EXCLUDED.packet,
       updated_at = now()
-    RETURNING id, user_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at`)
+    RETURNING id, user_id, profile_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at`)
 
   return mapRow(result.rows[0] as SavedApplicationRow)
 }
@@ -178,13 +214,17 @@ export async function updateUserApplicationPacket(userId: string, id: string, pa
   const result = await db.execute(sql`UPDATE saved_applications
     SET packet = ${packetJson}::jsonb, updated_at = now()
     WHERE id = ${id} AND user_id = ${userId}
-    RETURNING id, user_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at`)
+    RETURNING id, user_id, profile_id, job_id, job_title, company, location, apply_url, match_score, packet, updated_at`)
   const row = result.rows[0] as SavedApplicationRow | undefined
   return row ? mapRow(row) : null
 }
 
-export async function deleteUserApplication(userId: string, id: string): Promise<SavedApplication[]> {
+export async function deleteUserApplication(
+  userId: string,
+  id: string,
+  profileId?: string | null,
+): Promise<SavedApplication[]> {
   const db = await ensureSavedApplicationsTable()
   await db.execute(sql`DELETE FROM saved_applications WHERE id = ${id} AND user_id = ${userId}`)
-  return listUserApplications(userId)
+  return listUserApplications(userId, profileId)
 }

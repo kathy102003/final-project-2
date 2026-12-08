@@ -18,6 +18,8 @@ import {
   Info,
   LoaderCircle,
   LockKeyhole,
+  Pencil,
+  Plus,
   RefreshCw,
   Save,
   Sparkles,
@@ -96,12 +98,16 @@ export function ApplyView({
   initialApplications,
   initialSavedJobs = [],
   activeProfileAnswers = null,
+  activeProfileId = null,
+  activeProfileLabel = null,
 }: {
   isSignedIn: boolean
   initialJobId?: string
   initialApplications: SavedApplication[]
   initialSavedJobs?: CuratedRole[]
   activeProfileAnswers?: OnboardingAnswers | null
+  activeProfileId?: string | null
+  activeProfileLabel?: string | null
 }) {
   const [applications, setApplications] = useState<SavedApplication[]>(initialApplications)
   const [savedJobs, setSavedJobs] = useState<CuratedRole[]>(initialSavedJobs)
@@ -117,6 +123,8 @@ export function ApplyView({
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState('')
   const [activeDocument, setActiveDocument] = useState<'resume' | 'letter' | 'projects'>('resume')
+  const [editingResume, setEditingResume] = useState(false)
+  const [skillsDraft, setSkillsDraft] = useState('')
   const [copied, setCopied] = useState<string | null>(null)
   const [copyError, setCopyError] = useState('')
   const [savingEdits, setSavingEdits] = useState(false)
@@ -142,6 +150,7 @@ export function ApplyView({
         body: JSON.stringify({
           job: target.job,
           profile: target.profile,
+          profileId: target.profileId ?? activeProfileId ?? undefined,
           regenerate,
         }),
       })
@@ -198,6 +207,7 @@ export function ApplyView({
   function closeToSavedGrid(tab: 'applications' | 'saved' = 'applications') {
     setStudioTab(tab)
     setActiveId(null)
+    setEditingResume(false)
     setExpandedReadmeIdx(null)
     setPublishCardIdx(null)
     if (typeof window !== 'undefined' && window.location.search) {
@@ -262,7 +272,11 @@ export function ApplyView({
         await fetch('/api/applications', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: active.id, packet: nextPacket }),
+          body: JSON.stringify({
+            id: active.id,
+            profileId: activeProfileId ?? undefined,
+            packet: nextPacket,
+          }),
         }).catch(() => {})
       }
 
@@ -336,7 +350,11 @@ export function ApplyView({
       const response = await fetch('/api/applications', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: active.id, packet: active.packet }),
+        body: JSON.stringify({
+          id: active.id,
+          profileId: activeProfileId ?? undefined,
+          packet: active.packet,
+        }),
       })
       const payload = (await response.json()) as { applications?: SavedApplication[]; error?: string }
       if (!response.ok) throw new Error(payload.error || 'Could not save edits.')
@@ -353,7 +371,9 @@ export function ApplyView({
   async function handleDelete(id: string) {
     if (!isSignedIn) return
     try {
-      const response = await fetch(`/api/applications?id=${encodeURIComponent(id)}`, {
+      const params = new URLSearchParams({ id })
+      if (activeProfileId) params.set('profileId', activeProfileId)
+      const response = await fetch(`/api/applications?${params.toString()}`, {
         method: 'DELETE',
       })
       const payload = (await response.json()) as { applications?: SavedApplication[] }
@@ -371,7 +391,9 @@ export function ApplyView({
   async function handleDeleteSavedJob(jobId: string) {
     if (!isSignedIn) return
     try {
-      const response = await fetch(`/api/saved-jobs?jobId=${encodeURIComponent(jobId)}`, {
+      const params = new URLSearchParams({ jobId })
+      if (activeProfileId) params.set('profileId', activeProfileId)
+      const response = await fetch(`/api/saved-jobs?${params.toString()}`, {
         method: 'DELETE',
       })
       const payload = (await response.json()) as { savedJobs?: CuratedRole[] }
@@ -483,6 +505,12 @@ export function ApplyView({
             <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">
               Application Studio
             </h1>
+            {activeProfileLabel && (
+              <p className="mt-1.5 text-xs text-[#5C554C]">
+                Showing saved applications &amp; jobs for{' '}
+                <span className="font-medium text-[#181715]">{activeProfileLabel}</span>
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
             <Link
@@ -925,12 +953,419 @@ export function ApplyView({
                     Tailored resume
                   </h2>
                   <p className="mt-0.5 text-[11px] text-[#6B6358]">
-                    Click any line to edit
+                    {editingResume ? 'Edit all sections directly, then click DONE EDITING' : 'Click EDIT RESUME or click any line to edit'}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!editingResume) {
+                      setSkillsDraft(packet.skills.join(', '))
+                      setEditingResume(true)
+                    } else {
+                      setEditingResume(false)
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] transition ${
+                    editingResume
+                      ? 'border-[#181715] bg-[#181715] text-[#F6F3EC] hover:bg-[#2E2B26]'
+                      : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
+                  }`}
+                >
+                  {editingResume ? <Check size={12} /> : <Pencil size={12} />}
+                  {editingResume ? 'DONE EDITING' : 'EDIT RESUME'}
+                </button>
               </div>
 
-              <div className="resume-sheet">
+              {editingResume ? (
+                <div className="space-y-6 bg-[#FCFBF8] p-6">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8C7245]">
+                        CANDIDATE NAME
+                      </label>
+                      <input
+                        type="text"
+                        value={packet.candidateName}
+                        onChange={(event) => {
+                          const val = event.target.value
+                          updateActivePacket((p) => ({ ...p, candidateName: val }))
+                        }}
+                        className="mt-1 w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8C7245]">
+                        HEADLINE
+                      </label>
+                      <input
+                        type="text"
+                        value={packet.headline}
+                        onChange={(event) => {
+                          const val = event.target.value
+                          updateActivePacket((p) => ({ ...p, headline: val }))
+                        }}
+                        className="mt-1 w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8C7245]">
+                        CONTACT LINE
+                      </label>
+                      <input
+                        type="text"
+                        value={packet.contactLine}
+                        onChange={(event) => {
+                          const val = event.target.value
+                          updateActivePacket((p) => ({ ...p, contactLine: val }))
+                        }}
+                        className="mt-1 w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8C7245]">
+                      SUMMARY
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={packet.summary}
+                      onChange={(event) => {
+                        const val = event.target.value
+                        updateActivePacket((p) => ({ ...p, summary: val }))
+                      }}
+                      className="mt-1 w-full border border-[#CFC6B4] bg-[#F6F3EC] p-3 text-xs leading-6 text-[#181715] outline-none focus:border-[#181715]"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between border-b border-[#DCD4C3] pb-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8C7245]">
+                        EXPERIENCE
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateActivePacket((p) => ({
+                            ...p,
+                            experience: [
+                              ...p.experience,
+                              {
+                                role: '',
+                                organization: '',
+                                period: '',
+                                bullets: [{ text: '', evidenceSource: 'Profile' }],
+                              },
+                            ],
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.13em] text-[#181715] hover:border-[#181715]"
+                      >
+                        <Plus size={11} /> ADD EXPERIENCE
+                      </button>
+                    </div>
+                    <div className="mt-3 space-y-4">
+                      {packet.experience.map((exp, expIdx) => (
+                        <div key={expIdx} className="border border-[#DCD4C3] bg-[#F7F4EC] p-4 space-y-3">
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            <input
+                              type="text"
+                              placeholder="Role title"
+                              value={exp.role}
+                              onChange={(event) => {
+                                const val = event.target.value
+                                updateActivePacket((p) => ({
+                                  ...p,
+                                  experience: p.experience.map((e, ei) =>
+                                    ei === expIdx ? { ...e, role: val } : e,
+                                  ),
+                                }))
+                              }}
+                              className="border border-[#CFC6B4] bg-[#FCFBF8] px-2.5 py-1.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Company / Organization"
+                              value={exp.organization}
+                              onChange={(event) => {
+                                const val = event.target.value
+                                updateActivePacket((p) => ({
+                                  ...p,
+                                  experience: p.experience.map((e, ei) =>
+                                    ei === expIdx ? { ...e, organization: val } : e,
+                                  ),
+                                }))
+                              }}
+                              className="border border-[#CFC6B4] bg-[#FCFBF8] px-2.5 py-1.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                            />
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                placeholder="Period (e.g. 2023–Present)"
+                                value={exp.period}
+                                onChange={(event) => {
+                                  const val = event.target.value
+                                  updateActivePacket((p) => ({
+                                    ...p,
+                                    experience: p.experience.map((e, ei) =>
+                                      ei === expIdx ? { ...e, period: val } : e,
+                                    ),
+                                  }))
+                                }}
+                                className="min-w-0 flex-1 border border-[#CFC6B4] bg-[#FCFBF8] px-2.5 py-1.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                              />
+                              <button
+                                type="button"
+                                aria-label="Remove experience entry"
+                                onClick={() =>
+                                  updateActivePacket((p) => ({
+                                    ...p,
+                                    experience: p.experience.filter((_, ei) => ei !== expIdx),
+                                  }))
+                                }
+                                className="border border-[#D6BEA0] bg-[#FBF5EC] p-1.5 text-[#8B4A2B] hover:border-[#8B4A2B]"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            {exp.bullets.map((bullet, bIdx) => (
+                              <div key={bIdx} className="flex items-start gap-2">
+                                <textarea
+                                  rows={2}
+                                  placeholder="Achievement bullet…"
+                                  value={bullet.text}
+                                  onChange={(event) => {
+                                    const val = event.target.value
+                                    updateActivePacket((p) => ({
+                                      ...p,
+                                      experience: p.experience.map((e, ei) =>
+                                        ei === expIdx
+                                          ? {
+                                              ...e,
+                                              bullets: e.bullets.map((b, bi) =>
+                                                bi === bIdx ? { ...b, text: val } : b,
+                                              ),
+                                            }
+                                          : e,
+                                      ),
+                                    }))
+                                  }}
+                                  className="min-w-0 flex-1 border border-[#CFC6B4] bg-[#FCFBF8] px-2.5 py-1.5 text-xs leading-5 text-[#181715] outline-none focus:border-[#181715]"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Remove bullet"
+                                  onClick={() =>
+                                    updateActivePacket((p) => ({
+                                      ...p,
+                                      experience: p.experience.map((e, ei) =>
+                                        ei === expIdx
+                                          ? { ...e, bullets: e.bullets.filter((_, bi) => bi !== bIdx) }
+                                          : e,
+                                      ),
+                                    }))
+                                  }
+                                  className="border border-[#DCD4C3] bg-[#FCFBF8] p-1.5 text-[#5C554C] hover:border-[#181715]"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateActivePacket((p) => ({
+                                  ...p,
+                                  experience: p.experience.map((e, ei) =>
+                                    ei === expIdx
+                                      ? {
+                                          ...e,
+                                          bullets: [...e.bullets, { text: '', evidenceSource: 'Resume' }],
+                                        }
+                                      : e,
+                                  ),
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 border border-[#C8BC9F] bg-[#FCFBF8] px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+                            >
+                              <Plus size={10} /> ADD BULLET
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between border-b border-[#DCD4C3] pb-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8C7245]">
+                        SELECTED PROJECTS
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateActivePacket((p) => ({
+                            ...p,
+                            selectedProjects: [
+                              ...p.selectedProjects,
+                              {
+                                name: '',
+                                period: '',
+                                bullets: [{ text: '', evidenceSource: 'GitHub' }],
+                              },
+                            ],
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.13em] text-[#181715] hover:border-[#181715]"
+                      >
+                        <Plus size={11} /> ADD PROJECT
+                      </button>
+                    </div>
+                    <div className="mt-3 space-y-4">
+                      {packet.selectedProjects.map((proj, projIdx) => (
+                        <div key={projIdx} className="border border-[#DCD4C3] bg-[#F7F4EC] p-4 space-y-3">
+                          <div className="flex flex-wrap gap-2">
+                            <input
+                              type="text"
+                              placeholder="Project name"
+                              value={proj.name}
+                              onChange={(event) => {
+                                const val = event.target.value
+                                updateActivePacket((p) => ({
+                                  ...p,
+                                  selectedProjects: p.selectedProjects.map((pr, pi) =>
+                                    pi === projIdx ? { ...pr, name: val } : pr,
+                                  ),
+                                }))
+                              }}
+                              className="min-w-0 flex-1 border border-[#CFC6B4] bg-[#FCFBF8] px-2.5 py-1.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Stack / Year"
+                              value={proj.period}
+                              onChange={(event) => {
+                                const val = event.target.value
+                                updateActivePacket((p) => ({
+                                  ...p,
+                                  selectedProjects: p.selectedProjects.map((pr, pi) =>
+                                    pi === projIdx ? { ...pr, period: val } : pr,
+                                  ),
+                                }))
+                              }}
+                              className="w-40 border border-[#CFC6B4] bg-[#FCFBF8] px-2.5 py-1.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Remove project entry"
+                              onClick={() =>
+                                updateActivePacket((p) => ({
+                                  ...p,
+                                  selectedProjects: p.selectedProjects.filter((_, pi) => pi !== projIdx),
+                                }))
+                              }
+                              className="border border-[#D6BEA0] bg-[#FBF5EC] p-1.5 text-[#8B4A2B] hover:border-[#8B4A2B]"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+
+                          <div className="space-y-2">
+                            {proj.bullets.map((bullet, bIdx) => (
+                              <div key={bIdx} className="flex items-start gap-2">
+                                <textarea
+                                  rows={2}
+                                  placeholder="Project highlight…"
+                                  value={bullet.text}
+                                  onChange={(event) => {
+                                    const val = event.target.value
+                                    updateActivePacket((p) => ({
+                                      ...p,
+                                      selectedProjects: p.selectedProjects.map((pr, pi) =>
+                                        pi === projIdx
+                                          ? {
+                                              ...pr,
+                                              bullets: pr.bullets.map((b, bi) =>
+                                                bi === bIdx ? { ...b, text: val } : b,
+                                              ),
+                                            }
+                                          : pr,
+                                      ),
+                                    }))
+                                  }}
+                                  className="min-w-0 flex-1 border border-[#CFC6B4] bg-[#FCFBF8] px-2.5 py-1.5 text-xs leading-5 text-[#181715] outline-none focus:border-[#181715]"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Remove project bullet"
+                                  onClick={() =>
+                                    updateActivePacket((p) => ({
+                                      ...p,
+                                      selectedProjects: p.selectedProjects.map((pr, pi) =>
+                                        pi === projIdx
+                                          ? { ...pr, bullets: pr.bullets.filter((_, bi) => bi !== bIdx) }
+                                          : pr,
+                                      ),
+                                    }))
+                                  }
+                                  className="border border-[#DCD4C3] bg-[#FCFBF8] p-1.5 text-[#5C554C] hover:border-[#181715]"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateActivePacket((p) => ({
+                                  ...p,
+                                  selectedProjects: p.selectedProjects.map((pr, pi) =>
+                                    pi === projIdx
+                                      ? {
+                                          ...pr,
+                                          bullets: [...pr.bullets, { text: '', evidenceSource: 'GitHub' }],
+                                        }
+                                      : pr,
+                                  ),
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 border border-[#C8BC9F] bg-[#FCFBF8] px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+                            >
+                              <Plus size={10} /> ADD BULLET
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8C7245]">
+                      TECHNICAL SKILLS (COMMA-SEPARATED)
+                    </label>
+                    <input
+                      type="text"
+                      value={skillsDraft}
+                      onChange={(event) => {
+                        const raw = event.target.value
+                        setSkillsDraft(raw)
+                        const parsed = raw
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                        updateActivePacket((p) => ({ ...p, skills: parsed }))
+                      }}
+                      placeholder="TypeScript, React, Next.js, PostgreSQL, Docker"
+                      className="mt-1 w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="resume-sheet">
                 <div className="flex flex-col justify-between gap-2 border-b border-[#DCD4C3] pb-4 sm:flex-row sm:items-start">
                   <div>
                     <h3 className="font-serif text-2xl text-[#181715]">{packet.candidateName}</h3>
@@ -1056,9 +1491,10 @@ export function ApplyView({
                   </div>
                 )}
               </div>
+              )}
 
               <div className="document-footnote">
-                <Info size={13} /> Edit any bullet inline. Verified badges indicate where each claim originated.
+                <Info size={13} /> Click EDIT RESUME above or edit any bullet inline, then click SAVE.
               </div>
             </section>
           ) : activeDocument === 'letter' ? (

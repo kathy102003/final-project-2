@@ -351,6 +351,7 @@ export function RoleLedgerView({
     useState<ParsedResumeResponse['parsed'] | null>(null)
   const [drawerError, setDrawerError] = useState('')
   const [savingPrefs, setSavingPrefs] = useState(false)
+  const [editingDrawerResume, setEditingDrawerResume] = useState(false)
 
   const drawerUploadRef = useRef<HTMLInputElement>(null)
   const skipNextEffectRef = useRef(false)
@@ -358,7 +359,10 @@ export function RoleLedgerView({
   useEffect(() => {
     if (!isSignedIn) return
     let cancelled = false
-    fetch('/api/saved-jobs', { cache: 'no-store' })
+    const params = new URLSearchParams()
+    if (activeProfileId) params.set('profileId', activeProfileId)
+    const qs = params.toString()
+    fetch(`/api/saved-jobs${qs ? `?${qs}` : ''}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((payload: { savedJobs?: CuratedRole[] } | null) => {
         if (cancelled || !payload || !Array.isArray(payload.savedJobs)) return
@@ -368,7 +372,7 @@ export function RoleLedgerView({
     return () => {
       cancelled = true
     }
-  }, [isSignedIn])
+  }, [isSignedIn, activeProfileId])
 
   async function handleToggleSaveJob(role: CuratedRole) {
     if (!isSignedIn) return
@@ -377,7 +381,7 @@ export function RoleLedgerView({
       const response = await fetch('/api/saved-jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ job: role }),
+        body: JSON.stringify({ job: role, profileId: activeProfileId }),
       })
       const payload = (await response.json()) as { savedJobs?: CuratedRole[] }
       if (response.ok && Array.isArray(payload.savedJobs)) {
@@ -1478,20 +1482,54 @@ export function RoleLedgerView({
                         event.target.value = ''
                       }}
                     />
-                    <button
-                      type="button"
-                      disabled={parsingResume}
-                      onClick={() => drawerUploadRef.current?.click()}
-                      className="inline-flex shrink-0 items-center gap-1.5 border border-[#181715] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] text-[#181715] hover:bg-[#181715] hover:text-[#F6F3EC] disabled:opacity-50"
-                    >
-                      {parsingResume ? (
-                        <LoaderCircle size={11} className="animate-spin" />
-                      ) : (
-                        <FileUp size={11} />
-                      )}
-                      {parsingResume ? 'PARSING…' : 'UPLOAD / REPLACE RESUME'}
-                    </button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={parsingResume}
+                        onClick={() => drawerUploadRef.current?.click()}
+                        className="inline-flex shrink-0 items-center gap-1.5 border border-[#181715] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] text-[#181715] hover:bg-[#181715] hover:text-[#F6F3EC] disabled:opacity-50"
+                      >
+                        {parsingResume ? (
+                          <LoaderCircle size={11} className="animate-spin" />
+                        ) : (
+                          <FileUp size={11} />
+                        )}
+                        {parsingResume ? 'PARSING…' : 'UPLOAD / REPLACE RESUME'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingDrawerResume((prev) => !prev)}
+                        className={`inline-flex shrink-0 items-center gap-1.5 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] transition ${
+                          editingDrawerResume
+                            ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                            : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
+                        }`}
+                      >
+                        {editingDrawerResume ? 'DONE' : 'EDIT RESUME'}
+                      </button>
+                    </div>
                   </div>
+                  {editingDrawerResume && (
+                    <div className="mt-2.5">
+                      <label
+                        htmlFor="drawer-resume-text"
+                        className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                      >
+                        RESUME TEXT
+                      </label>
+                      <textarea
+                        id="drawer-resume-text"
+                        rows={8}
+                        value={draft.resumeText ?? ''}
+                        onChange={(event) => {
+                          const val = event.target.value
+                          setDraft((prev) => (prev ? { ...prev, resumeText: val } : prev))
+                        }}
+                        placeholder="Type or paste your resume content here…"
+                        className="mt-1.5 w-full border border-[#CFC6B4] bg-[#FCFBF8] p-3 text-xs leading-5 text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
+                  )}
                   {pendingDrawerParsed && (
                     <div className="mt-2.5 border border-[#8C7245] bg-[#F7F4EC] p-3">
                       <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">

@@ -9,15 +9,17 @@ import { extractGitHubHandle } from '@/lib/github-handle'
 export default async function SettingsPage() {
   const account = await getAuthSession()
 
-  const [profiles, settings, applications] = account
+  const [profiles, settings] = account
     ? await Promise.all([
         listUserProfiles(account.id),
         getAccountSettings(account.id),
-        listUserApplications(account.id),
       ])
-    : [[], undefined, []]
+    : [[], undefined]
 
   const activeProfile = profiles.find((p) => p.isActive) ?? profiles[0] ?? null
+  const applications = account
+    ? await listUserApplications(account.id, activeProfile?.id ?? null)
+    : []
   const mergedSettings = settings
     ? {
         ...settings,

@@ -5,6 +5,7 @@ import { NextRequest } from 'next/server'
 import { sql } from 'drizzle-orm'
 import { getAuthSession } from '@/lib/auth-session'
 import {
+  adoptLegacyApplicationsForProfile,
   deleteUserApplication,
   findUserApplicationByJobId,
   listUserApplications,
@@ -15,6 +16,7 @@ import {
   type TailoredBullet,
   type TailoredPacket,
 } from '@/lib/application-studio'
+import { listUserProfiles } from '@/lib/calibration-profiles'
 import { getDb } from '@/lib/db'
 import { listUserBlueprints, type ProjectBlueprint } from '@/lib/github-blueprints'
 import { extractGitHubHandle } from '@/lib/github-handle'
@@ -514,10 +516,28 @@ function sanitizePacket(
   }
 }
 
-export async function GET() {
+async function resolveActiveProfileId(
+  userId: string,
+  explicitId?: string | null,
+): Promise<string | null> {
+  const profiles = await listUserProfiles(userId)
+  if (profiles.length === 0) return null
+  const legacyOwner =
+    profiles.find((p) => /^Profile I\b/i.test(p.label)) ?? profiles[profiles.length - 1] ?? profiles[0]
+  await adoptLegacyApplicationsForProfile(userId, legacyOwner.id)
+  if (explicitId && profiles.some((p) => p.id === explicitId)) {
+    return explicitId
+  }
+  const active = profiles.find((p) => p.isActive) ?? profiles[0]
+  return active?.id ?? null
+}
+
+export async function GET(request: NextRequest) {
   const account = await getAuthSession()
   if (!account) return Response.json({ error: 'Sign in to view saved applications.' }, { status: 401 })
-  const applications = await listUserApplications(account.id)
+  const requestedProfileId = new URL(request.url).searchParams.get('profileId')?.trim() || null
+  const profileId = await resolveActiveProfileId(account.id, requestedProfileId)
+  const applications = await listUserApplications(account.id, profileId)
   return Response.json({ applications }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
@@ -532,6 +552,7 @@ export async function POST(request: NextRequest) {
   const obj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
   const job = obj.job as CuratedRole | undefined
   const profile = obj.profile as OnboardingAnswers | undefined
+  const requestedProfileId = typeof obj.profileId === 'string' ? obj.profileId.trim() : null
   const regenerate = Boolean(obj.regenerate)
 
   if (!job || typeof job !== 'object' || !job.id || !job.title || !job.company) {
@@ -542,11 +563,14 @@ export async function POST(request: NextRequest) {
   }
 
   const account = await getAuthSession()
+  const activeProfileId = account
+    ? await resolveActiveProfileId(account.id, requestedProfileId)
+    : null
 
   if (account && !regenerate) {
-    const existing = await findUserApplicationByJobId(account.id, job.id)
+    const existing = await findUserApplicationByJobId(account.id, job.id, activeProfileId)
     if (existing) {
-      const applications = await listUserApplications(account.id)
+      const applications = await listUserApplications(account.id, activeProfileId)
       return Response.json(
         { application: existing, applications, persisted: true, reused: true },
         { headers: { 'Cache-Control': 'no-store' } },
@@ -680,6 +704,7 @@ Return ONLY valid JSON with this exact shape:
 
     if (account && process.env.DATABASE_URL) {
       const saved = await upsertUserApplication(account.id, {
+        profileId: activeProfileId,
         jobId: job.id,
         jobTitle: job.title,
         company: job.company,
@@ -688,7 +713,7 @@ Return ONLY valid JSON with this exact shape:
         matchScore: typeof job.overallMatch === 'number' ? job.overallMatch : null,
         packet,
       })
-      const applications = await listUserApplications(account.id)
+      const applications = await listUserApplications(account.id, activeProfileId)
       return Response.json(
         { application: saved, applications, persisted: true },
         { headers: { 'Cache-Control': 'no-store' } },
@@ -697,6 +722,7 @@ Return ONLY valid JSON with this exact shape:
 
     const ephemeralApp: SavedApplication = {
       id: `guest-${crypto.randomUUID()}`,
+      profileId: null,
       jobId: job.id,
       jobTitle: job.title,
       company: job.company,
@@ -734,13 +760,18 @@ export async function PATCH(request: NextRequest) {
   const obj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
   const id = typeof obj.id === 'string' ? obj.id.trim() : ''
   const packet = obj.packet as TailoredPacket | undefined
+  const requestedProfileId = typeof obj.profileId === 'string' ? obj.profileId.trim() : null
   if (!id || !packet || typeof packet !== 'object') {
     return Response.json({ error: 'id and packet are required.' }, { status: 400 })
   }
 
   const updated = await updateUserApplicationPacket(account.id, id, packet)
   if (!updated) return Response.json({ error: 'Saved application not found.' }, { status: 404 })
-  const applications = await listUserApplications(account.id)
+  const activeProfileId = await resolveActiveProfileId(
+    account.id,
+    requestedProfileId || updated.profileId,
+  )
+  const applications = await listUserApplications(account.id, activeProfileId)
   return Response.json({ application: updated, applications }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
@@ -750,8 +781,10 @@ export async function DELETE(request: NextRequest) {
 
   const { searchParams } = new URL(request.url)
   const id = searchParams.get('id')?.trim() || ''
+  const requestedProfileId = searchParams.get('profileId')?.trim() || null
   if (!id) return Response.json({ error: 'Application id is required.' }, { status: 400 })
 
-  const applications = await deleteUserApplication(account.id, id)
+  const activeProfileId = await resolveActiveProfileId(account.id, requestedProfileId)
+  const applications = await deleteUserApplication(account.id, id, activeProfileId)
   return Response.json({ applications }, { headers: { 'Cache-Control': 'no-store' } })
 }
