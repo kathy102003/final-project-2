@@ -1,7 +1,7 @@
 'use client'
 
 import { FormEvent, useEffect, useState } from 'react'
-import { ArrowUpRight, FolderGit2, LoaderCircle } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronUp, FolderGit2, LoaderCircle } from 'lucide-react'
 
 type RepoItem = {
   name: string
@@ -16,12 +16,28 @@ type RepoItem = {
   archived: boolean
 }
 
+type RepoPreview = {
+  path: string
+  excerpt: string
+}
+
+type RepoImprovement = {
+  title: string
+  detail: string
+}
+
 type RankedRepo = {
   fullName: string
   score: number
   roleFit: string
   reason: string
+  contentSummary?: string
   topUpgrade: string
+  improvements?: RepoImprovement[]
+  codeSampled?: boolean
+  totalFiles?: number
+  paths?: string[]
+  previews?: RepoPreview[]
 }
 
 type AuditResult = {
@@ -78,6 +94,11 @@ export function SprintView({
   const [error, setError] = useState('')
   const [result, setResult] = useState<AuditResult | null>(null)
   const [savedAudits, setSavedAudits] = useState<SavedAudit[]>([])
+  const [expandedRepo, setExpandedRepo] = useState<string | null>(null)
+  const [repoCache, setRepoCache] = useState<Record<string, Partial<RankedRepo>>>({})
+  const [loadingRepo, setLoadingRepo] = useState<string | null>(null)
+  const [repoError, setRepoError] = useState('')
+  const [activePreviewPath, setActivePreviewPath] = useState<Record<string, string>>({})
 
   async function loadSavedAudits() {
     try {
@@ -102,6 +123,8 @@ export function SprintView({
     event.preventDefault()
     setLoading(true)
     setError('')
+    setExpandedRepo(null)
+    setRepoError('')
     try {
       const response = await fetch('/api/github-audit', {
         method: 'POST',
@@ -122,13 +145,46 @@ export function SprintView({
     }
   }
 
+  async function toggleRankedRepo(item: RankedRepo) {
+    if (expandedRepo === item.fullName) {
+      setExpandedRepo(null)
+      setRepoError('')
+      return
+    }
+    setExpandedRepo(item.fullName)
+    setRepoError('')
+
+    const cached = repoCache[item.fullName]
+    const hasPreviews = (item.previews && item.previews.length > 0) || (cached?.previews && cached.previews.length > 0)
+    if (hasPreviews || cached) return
+
+    setLoadingRepo(item.fullName)
+    try {
+      const response = await fetch('/api/github-audit/repo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: item.fullName,
+          targetRole: result?.targetRole || targetRole.trim(),
+        }),
+      })
+      const payload = (await response.json()) as Partial<RankedRepo> & { error?: string }
+      if (!response.ok) throw new Error(payload.error || 'Could not inspect this repository.')
+      setRepoCache((current) => ({ ...current, [item.fullName]: payload }))
+    } catch (caught) {
+      setRepoError(caught instanceof Error ? caught.message : 'Could not inspect this repository.')
+    } finally {
+      setLoadingRepo((current) => (current === item.fullName ? null : current))
+    }
+  }
+
   const report = result?.report
   const displayTitle = result?.profile?.name || result?.profile?.login || result?.targetLabel || ''
   const profileUrl = result?.profile?.html_url || result?.targetUrl || ''
   const displayLink = profileUrl.replace(/^https?:\/\//, '')
 
   const potential = report?.projectPotential ?? null
-  const rankedRepos = potential?.rankedRepositories ?? []
+  const rankedRepos = (potential?.rankedRepositories ?? []).slice(0, 5)
   const topRepoName = potential?.topRepository || rankedRepos[0]?.fullName || null
   const repoLookup = new Map((result?.repositories ?? []).map((repo) => [repo.full_name, repo]))
   const sampledSet = new Set(result?.codeEvidenceRepositories ?? [])
@@ -139,7 +195,7 @@ export function SprintView({
         <p className="eyebrow">SECTION II · CODE DEPTH VERIFICATION</p>
         <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">GitHub Depth Audit</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-[#5C554C]">
-          Crawl every public repository on a GitHub profile, sample source code for architectural depth, and rank the strongest centerpiece projects for your target role.
+          Crawl every public repository on a GitHub profile, sample source code for architectural depth, and inspect the top 5 highest-potential repositories for your target role.
         </p>
       </header>
 
@@ -201,7 +257,11 @@ export function SprintView({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setResult(item.result)}
+                onClick={() => {
+                  setResult(item.result)
+                  setExpandedRepo(null)
+                  setRepoError('')
+                }}
                 className={`border px-3 py-1.5 text-xs transition ${
                   isSelected
                     ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
@@ -220,7 +280,7 @@ export function SprintView({
           <FolderGit2 size={22} className="mx-auto text-[#8C7245]" />
           <p className="mt-3 font-serif text-2xl text-[#181715]">Ready to audit a GitHub profile</p>
           <p className="mx-auto mt-1.5 max-w-lg text-xs leading-6 text-[#5C554C]">
-            Enter a GitHub username or profile URL above to crawl all public repositories, evaluate real architectural depth, and rank your highest-potential projects for your target role.
+            Enter a GitHub username or profile URL above to crawl all public repositories, evaluate real architectural depth, and rank your top 5 highest-potential projects.
           </p>
         </div>
       )}
@@ -287,16 +347,21 @@ export function SprintView({
             </div>
           </div>
 
-          {/* Project Potential Ranking Section */}
+          {/* Top 5 Project Potential Ranking Section */}
           {(topRepoName || rankedRepos.length > 0) && (
             <section className="border-b border-[#E5DEC9] py-7">
-              <div className="mb-5">
-                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                  PORTFOLIO PROJECT RANKING · CENTERPIECE POTENTIAL
-                </p>
-                <h3 className="mt-1.5 font-serif text-2xl text-[#181715]">
-                  Highest-Potential Repositories for {result.targetRole || 'Your Target Role'}
-                </h3>
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                    TOP 5 POTENTIAL REPOSITORIES · CLICK ANY REPO TO INSPECT
+                  </p>
+                  <h3 className="mt-1.5 font-serif text-2xl text-[#181715]">
+                    Highest-Potential Repositories for {result.targetRole || 'Your Target Role'}
+                  </h3>
+                </div>
+                <span className="text-xs text-[#6B6358]">
+                  Click a repository to inspect its files, code previews, and upgrade roadmap
+                </span>
               </div>
 
               {/* #01 Centerpiece Spotlight Card */}
@@ -332,7 +397,6 @@ export function SprintView({
                     </div>
                   </div>
 
-                  {/* 3px hairline score bar */}
                   <div className="mt-4 h-[3px] w-full bg-[#E6DFD1]">
                     <div
                       className="h-full bg-[#181715]"
@@ -343,91 +407,220 @@ export function SprintView({
                   <p className="mt-4 max-w-4xl text-xs leading-6 text-[#4A443C]">
                     {potential.reasoning}
                   </p>
-
-                  {potential.roadmap.length > 0 && (
-                    <div className="mt-5 border-t border-[#DCD4C3] pt-4">
-                      <p className="mb-3 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                        CENTERPIECE UPGRADE ROADMAP
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        {potential.roadmap.map((step, index) => (
-                          <div key={index} className="border border-[#DCD4C3] bg-[#FCFBF8] p-4">
-                            <span className="font-serif text-sm text-[#8C7245]">
-                              {String(index + 1).padStart(2, '0')}
-                            </span>
-                            <p className="mt-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#181715]">
-                              {step.title}
-                            </p>
-                            <p className="mt-1 text-xs leading-5 text-[#5C554C]">{step.detail}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
 
-              {/* Ranked Project Leaderboard */}
+              {/* Interactive Top 5 Ranked Leaderboard */}
               {rankedRepos.length > 0 && (
                 <div className="mt-5 divide-y divide-[#E5DEC9] border border-[#DCD4C3] bg-[#FCFBF8]">
                   {rankedRepos.map((item, index) => {
                     const meta = repoLookup.get(item.fullName)
+                    const cached = repoCache[item.fullName]
+                    const isExpanded = expandedRepo === item.fullName
+                    const isLoadingThis = loadingRepo === item.fullName
                     const isStrong = item.score >= 75
+
+                    const paths = (cached?.paths && cached.paths.length > 0 ? cached.paths : item.paths) ?? []
+                    const previews = (cached?.previews && cached.previews.length > 0 ? cached.previews : item.previews) ?? []
+                    const totalFiles = cached?.totalFiles ?? item.totalFiles ?? paths.length
+                    const contentSummary = cached?.contentSummary || item.contentSummary || meta?.description || 'Public repository included in profile inventory.'
+                    const improvements = (cached?.improvements && cached.improvements.length > 0
+                      ? cached.improvements
+                      : item.improvements && item.improvements.length > 0
+                        ? item.improvements
+                        : [{ title: 'Highest-leverage upgrade', detail: item.topUpgrade }])
+                    const selectedPath = activePreviewPath[item.fullName] || previews[0]?.path || ''
+                    const selectedPreview = previews.find((p) => p.path === selectedPath) || previews[0]
+
                     return (
-                      <div key={item.fullName} className="p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                          <div className="flex min-w-0 items-baseline gap-3">
-                            <span className="font-serif text-xl text-[#8C7245]">
-                              {String(index + 1).padStart(2, '0')}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <a
-                                  href={meta?.html_url || `https://github.com/${item.fullName}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 font-serif text-xl text-[#181715] hover:underline"
-                                >
-                                  {meta?.name || item.fullName} <ArrowUpRight size={13} />
-                                </a>
-                                {sampledSet.has(item.fullName) && (
-                                  <span className="border border-[#C8BC9F] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
-                                    CODE SAMPLED
-                                  </span>
-                                )}
+                      <div key={item.fullName}>
+                        <div className="p-5 transition hover:bg-[#FAF7F0]">
+                          <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="flex min-w-0 items-baseline gap-3">
+                              <span className="font-serif text-xl text-[#8C7245]">
+                                {String(index + 1).padStart(2, '0')}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void toggleRankedRepo(item)}
+                                    className="text-left font-serif text-xl text-[#181715] hover:underline"
+                                  >
+                                    {meta?.name || item.fullName}
+                                  </button>
+                                  {(item.codeSampled || sampledSet.has(item.fullName) || cached?.codeSampled) && (
+                                    <span className="border border-[#C8BC9F] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                                      CODE SAMPLED
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-0.5 text-[11px] text-[#6B6358]">
+                                  {item.fullName}
+                                  {meta?.language ? ` · ${meta.language}` : ''}
+                                  {typeof meta?.stargazers_count === 'number' ? ` · ★ ${meta.stargazers_count}` : ''}
+                                </p>
                               </div>
-                              <p className="mt-0.5 text-[11px] text-[#6B6358]">
-                                {item.fullName}
-                                {meta?.language ? ` · ${meta.language}` : ''}
-                                {typeof meta?.stargazers_count === 'number' ? ` · ★ ${meta.stargazers_count}` : ''}
-                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-3 text-right">
+                              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                                {item.roleFit}
+                              </span>
+                              <span className="font-serif text-xl text-[#181715]">
+                                {item.score} / 100
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void toggleRankedRepo(item)}
+                                aria-expanded={isExpanded}
+                                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] transition ${
+                                  isExpanded
+                                    ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                                    : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
+                                }`}
+                              >
+                                {isExpanded ? 'HIDE DETAILS' : 'INSPECT REPO & IMPROVEMENTS'}
+                                {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                              </button>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-3 text-right">
-                            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                              {item.roleFit}
-                            </span>
-                            <span className="font-serif text-xl text-[#181715]">
-                              {item.score} / 100
-                            </span>
+                          <div className="mt-3 h-[3px] w-full bg-[#E6DFD1]">
+                            <div
+                              className={`h-full ${isStrong ? 'bg-[#181715]' : 'bg-[#8C7245]'}`}
+                              style={{ width: `${Math.max(4, Math.min(100, item.score))}%` }}
+                            />
                           </div>
+
+                          <p className="mt-3 text-xs leading-6 text-[#4A443C]">
+                            <span className="mr-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                              REASON FOR POTENTIAL:
+                            </span>
+                            {item.reason}
+                          </p>
                         </div>
 
-                        <div className="mt-3 h-[3px] w-full bg-[#E6DFD1]">
-                          <div
-                            className={`h-full ${isStrong ? 'bg-[#181715]' : 'bg-[#8C7245]'}`}
-                            style={{ width: `${Math.max(4, Math.min(100, item.score))}%` }}
-                          />
-                        </div>
+                        {isExpanded && (
+                          <div className="border-t border-[#DCD4C3] bg-[#F7F4EC] p-6">
+                            {isLoadingThis && (
+                              <div className="mb-4 flex items-center gap-2 border border-[#DCD4C3] bg-[#FCFBF8] px-4 py-3 text-xs text-[#5C554C]">
+                                <LoaderCircle size={14} className="animate-spin text-[#8C7245]" />
+                                Inspecting repository files and generating targeted improvements…
+                              </div>
+                            )}
 
-                        <p className="mt-3 text-xs leading-6 text-[#4A443C]">{item.reason}</p>
-                        <p className="mt-1.5 text-xs text-[#5C554C]">
-                          <span className="mr-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
-                            TOP UPGRADE:
-                          </span>
-                          {item.topUpgrade}
-                        </p>
+                            {repoError && isExpanded && !isLoadingThis && (
+                              <p role="alert" className="mb-4 border border-[#D6BEA0] bg-[#FBF5EC] px-4 py-3 text-xs text-[#8B4A2B]">
+                                {repoError}
+                              </p>
+                            )}
+
+                            <div className="grid gap-6 lg:grid-cols-2">
+                              {/* Left Column: Repo Contents */}
+                              <div className="space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                                    WHAT THIS REPO CONTAINS
+                                  </p>
+                                  <a
+                                    href={meta?.html_url || `https://github.com/${item.fullName}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:underline"
+                                  >
+                                    OPEN ON GITHUB <ArrowUpRight size={11} />
+                                  </a>
+                                </div>
+
+                                <p className="text-xs leading-6 text-[#181715]">{contentSummary}</p>
+
+                                {paths.length > 0 && (
+                                  <div>
+                                    <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                                      REPOSITORY FILES ({totalFiles} FILES)
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {paths.map((path) => (
+                                        <span
+                                          key={path}
+                                          className="border border-[#DCD4C3] bg-[#FCFBF8] px-2 py-0.5 font-mono text-[10px] text-[#4A443C]"
+                                        >
+                                          {path}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {previews.length > 0 && (
+                                  <div>
+                                    <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                                      CODE &amp; README PREVIEW
+                                    </p>
+                                    <div className="flex flex-wrap border-b border-[#DCD4C3]">
+                                      {previews.map((preview) => {
+                                        const active = selectedPreview?.path === preview.path
+                                        return (
+                                          <button
+                                            key={preview.path}
+                                            type="button"
+                                            onClick={() =>
+                                              setActivePreviewPath((current) => ({ ...current, [item.fullName]: preview.path }))
+                                            }
+                                            className={`border-b-2 px-3 py-1.5 font-mono text-[10px] transition ${
+                                              active
+                                                ? 'border-[#8C7245] bg-[#FCFBF8] font-medium text-[#181715]'
+                                                : 'border-transparent text-[#6B6358] hover:text-[#181715]'
+                                            }`}
+                                          >
+                                            {preview.path}
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
+                                    {selectedPreview && (
+                                      <pre className="max-h-72 overflow-auto border border-t-0 border-[#DCD4C3] bg-[#FCFBF8] p-4 font-mono text-[11px] leading-relaxed text-[#181715] whitespace-pre-wrap break-words">
+                                        {selectedPreview.excerpt}
+                                      </pre>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Right Column: Reason + Specific Improvements */}
+                              <div className="space-y-4">
+                                <div className="border-l-2 border-[#8C7245] bg-[#FCFBF8] px-4 py-3.5">
+                                  <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                                    WHY IT HAS POTENTIAL
+                                  </p>
+                                  <p className="mt-1.5 text-xs leading-6 text-[#4A443C]">{item.reason}</p>
+                                </div>
+
+                                <div>
+                                  <p className="mb-2.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                                    WHAT CAN BE IMPROVED
+                                  </p>
+                                  <div className="space-y-2.5">
+                                    {improvements.map((imp, impIndex) => (
+                                      <div key={impIndex} className="border border-[#DCD4C3] bg-[#FCFBF8] p-4">
+                                        <div className="flex items-baseline gap-2.5">
+                                          <span className="font-serif text-sm text-[#8C7245]">
+                                            {String(impIndex + 1).padStart(2, '0')}
+                                          </span>
+                                          <h4 className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#181715]">
+                                            {imp.title}
+                                          </h4>
+                                        </div>
+                                        <p className="mt-1.5 text-xs leading-6 text-[#5C554C]">{imp.detail}</p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )
                   })}
@@ -436,7 +629,7 @@ export function SprintView({
             </section>
           )}
 
-          {/* 3-Column Recommended Upgrades */}
+          {/* 3-Column Recommended Portfolio Upgrades */}
           <div className="border-b border-[#E5DEC9] py-7">
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
               RECOMMENDED ARCHITECTURAL UPGRADES TO CLOSE GAP
