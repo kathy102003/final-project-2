@@ -10,3 +10,16 @@
   background-color: #2e2b26 !important;
   color: #f6f3ec !important;
 }
+
+/* Preference chips should highlight individually without losing text contrast. */
+.vetted-shell button[class~="px-2.5"][class~="py-1"][class~="text-[11px]"]:hover {
+  border-color: #8c7245 !important;
+  background-color: #f2ede3 !important;
+  color: #5c554c !important;
+}
+
+.vetted-shell button[class~="px-2.5"][class~="py-1"][class~="text-[11px]"][class~="bg-[#181715]"]:hover {
+  border-color: #2e2b26 !important;
+  background-color: #2e2b26 !important;
+  color: #f6f3ec !important;
+}
