@@ -1,4 +1,3 @@
-import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/vettedstack/app-shell'
 import { SprintView } from '@/components/vettedstack/sprint-view'
 import { getAuthSession } from '@/lib/auth-session'
