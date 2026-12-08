@@ -218,7 +218,7 @@ function RoleDossierContent({
         <div className="space-y-4">
           <div>
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-              PER-SKILL COMPATIBILITY BREAKDOWN
+              SKILL MATCH
             </p>
             <div className="mt-3 space-y-2.5">
               {role.skillBreakdown.map((item) => (
@@ -240,7 +240,7 @@ function RoleDossierContent({
 
           <div className="border-t border-[#E5DEC9] pt-4">
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-              GHOST JOB &amp; AUTHENTICITY SIGNALS ({role.ghostProbability}% PROBABILITY)
+              AUTHENTICITY ({role.ghostProbability}% GHOST RISK)
             </p>
             <ul className="mt-2 space-y-1.5 text-xs leading-5 text-[#181715]">
               {role.ghostSignals.map((signal, idx) => (
@@ -264,7 +264,7 @@ function RoleDossierContent({
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#181715] transition hover:border-[#181715]"
             >
-              VIEW FULL REQUISITION <ArrowUpRight size={12} />
+              VIEW POSTING <ArrowUpRight size={12} />
             </a>
           )}
           <button
@@ -272,7 +272,7 @@ function RoleDossierContent({
             onClick={onTailor}
             className="border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] transition hover:bg-[#2E2B26]"
           >
-            TAILOR RESUME FOR THIS ROLE
+            TAILOR RESUME
           </button>
         </div>
       </div>
@@ -321,6 +321,8 @@ export function RoleLedgerView({
   const [customDislikeInput, setCustomDislikeInput] = useState('')
   const [parsingResume, setParsingResume] = useState(false)
   const [parsedResumeMsg, setParsedResumeMsg] = useState('')
+  const [pendingDrawerParsed, setPendingDrawerParsed] =
+    useState<ParsedResumeResponse['parsed'] | null>(null)
   const [drawerError, setDrawerError] = useState('')
   const [savingPrefs, setSavingPrefs] = useState(false)
 
@@ -408,6 +410,7 @@ export function RoleLedgerView({
     setCustomSkillInput('')
     setCustomDislikeInput('')
     setParsedResumeMsg('')
+    setPendingDrawerParsed(null)
     setDrawerError('')
   }, [showPrefsSidebar, activeAnswers, activeProfile])
 
@@ -465,12 +468,36 @@ export function RoleLedgerView({
         throw new Error(payload.error || 'Could not parse this resume file.')
       }
       const parsed = payload.parsed
+      const currentRoles = draft?.roles ?? []
+      const currentLoves = draft?.loves ?? []
+      const hasSavedPrefs = currentRoles.length > 0 || currentLoves.length > 0
+      const setsDiffer = (a: string[], b: string[]) => {
+        const na = new Set(a.map((v) => v.trim().toLowerCase()).filter(Boolean))
+        const nb = new Set(b.map((v) => v.trim().toLowerCase()).filter(Boolean))
+        if (na.size !== nb.size) return true
+        for (const x of na) if (!nb.has(x)) return true
+        return false
+      }
+      const prefsDiffer =
+        hasSavedPrefs &&
+        ((parsed.roles.length > 0 && setsDiffer(currentRoles, parsed.roles)) ||
+          (parsed.loves.length > 0 && setsDiffer(currentLoves, parsed.loves)))
+
       setDraft((prev) => {
         if (!prev) return prev
-        return {
+        const attached = {
           ...prev,
-          profileMode: 'resume',
+          profileMode: 'resume' as const,
           resumeFilename: parsed.resumeFilename || file.name,
+          resumeText: parsed.resumeText || prev.resumeText,
+          experienceSummary: parsed.experienceSummary || prev.experienceSummary,
+          projects: parsed.projects.length > 0 ? parsed.projects : prev.projects,
+        }
+        if (prefsDiffer) {
+          return attached
+        }
+        return {
+          ...attached,
           fullName: parsed.fullName || prev.fullName,
           email: parsed.email || prev.email,
           phone: parsed.phone || prev.phone,
@@ -479,12 +506,16 @@ export function RoleLedgerView({
           githubUsername: parsed.githubUsername || prev.githubUsername,
           roles: parsed.roles.length > 0 ? parsed.roles : prev.roles,
           loves: parsed.loves.length > 0 ? parsed.loves : prev.loves,
-          resumeText: parsed.resumeText || prev.resumeText,
-          experienceSummary: parsed.experienceSummary || prev.experienceSummary,
-          projects: parsed.projects.length > 0 ? parsed.projects : prev.projects,
         }
       })
-      setParsedResumeMsg(`PARSED · ${parsed.loves.length} SKILLS & ${parsed.roles.length} ROLES`)
+
+      if (prefsDiffer) {
+        setPendingDrawerParsed(parsed)
+        setParsedResumeMsg('')
+      } else {
+        setPendingDrawerParsed(null)
+        setParsedResumeMsg(`PARSED · ${parsed.loves.length} SKILLS & ${parsed.roles.length} ROLES`)
+      }
     } catch (caught) {
       setDrawerError(caught instanceof Error ? caught.message : 'Could not parse this resume file.')
     } finally {
@@ -739,11 +770,11 @@ export function RoleLedgerView({
           <span className="inline-block size-1.5 bg-[#A68B5B]" aria-hidden="true" />
           {isSignedIn ? (
             <>
-              ACTIVE MEMBER DOSSIER · {autoScanLabel} · RANKED BY COMPATIBILITY
-              {scrapedAt ? ` · LAST SYNCED ${new Date(scrapedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+              {autoScanLabel}
+              {scrapedAt ? ` · SYNCED ${new Date(scrapedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
             </>
           ) : (
-            <>ACTIVE GUEST DOSSIER · LIVE SEARCH SNAPSHOT (CLEARS ON CLOSE) · RANKED BY COMPATIBILITY</>
+            <>GUEST SNAPSHOT · CLEARS ON CLOSE</>
           )}
         </p>
 
@@ -793,9 +824,6 @@ export function RoleLedgerView({
           <h1 className="mt-1.5 font-serif text-2xl font-normal text-[#181715] sm:text-3xl">
             Curated Role Intelligence Ledger
           </h1>
-          <p className="mt-1.5 max-w-2xl text-xs leading-6 text-[#5C554C]">
-            Ranked highest-to-lowest by resume compatibility, missing technical competencies, and requisition freshness before tailoring.
-          </p>
         </div>
         <div className="shrink-0 text-left sm:text-right">
           <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#6B6358]">
@@ -885,9 +913,9 @@ export function RoleLedgerView({
 
                           <div className="shrink-0 border border-[#BFA97E] bg-[#F7F4EC] px-2.5 py-1 text-right">
                             <p className="text-[8px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                              COMPATIBILITY
+                              MATCH
                             </p>
-                            <p className="font-serif text-sm text-[#181715]">{role.overallMatch}% MATCH</p>
+                            <p className="font-serif text-sm text-[#181715]">{role.overallMatch}%</p>
                           </div>
                         </div>
 
@@ -1026,7 +1054,7 @@ export function RoleLedgerView({
             <div className="flex items-start justify-between gap-4 border-b border-[#E5DEC9] bg-[#FCFBF8] px-6 py-5">
               <div>
                 <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                  EDITABLE MATCHING CRITERIA
+                  MATCHING CRITERIA
                 </p>
                 <h2 id="prefs-drawer-title" className="mt-1 font-serif text-xl text-[#181715]">
                   Resume &amp; Preferences
@@ -1107,6 +1135,61 @@ export function RoleLedgerView({
                       {parsingResume ? 'PARSING…' : 'UPLOAD / REPLACE RESUME'}
                     </button>
                   </div>
+                  {pendingDrawerParsed && (
+                    <div className="mt-2.5 border border-[#8C7245] bg-[#F7F4EC] p-3">
+                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                        RESUME DIFFERS FROM SAVED PREFERENCES
+                      </p>
+                      <p className="mt-1 text-[11px] leading-5 text-[#181715]">
+                        Detected{' '}
+                        {pendingDrawerParsed.roles.length > 0
+                          ? pendingDrawerParsed.roles.slice(0, 3).join(', ')
+                          : 'updated roles'}
+                        {pendingDrawerParsed.loves.length > 0
+                          ? ` · ${pendingDrawerParsed.loves.slice(0, 5).join(', ')}`
+                          : ''}
+                        . Sync preferences or keep existing ones?
+                      </p>
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const parsed = pendingDrawerParsed
+                            setDraft((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    fullName: parsed.fullName || prev.fullName,
+                                    email: parsed.email || prev.email,
+                                    phone: parsed.phone || prev.phone,
+                                    location: parsed.location || prev.location,
+                                    education: parsed.education || prev.education,
+                                    githubUsername: parsed.githubUsername || prev.githubUsername,
+                                    roles: parsed.roles.length > 0 ? parsed.roles : prev.roles,
+                                    loves: parsed.loves.length > 0 ? parsed.loves : prev.loves,
+                                  }
+                                : prev,
+                            )
+                            setPendingDrawerParsed(null)
+                            setParsedResumeMsg('SYNCED PREFERENCES FROM RESUME')
+                          }}
+                          className="border border-[#181715] bg-[#181715] px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.13em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+                        >
+                          SYNC FROM RESUME
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingDrawerParsed(null)
+                            setParsedResumeMsg('RESUME ATTACHED · KEPT PREFERENCES')
+                          }}
+                          className="border border-[#C8BC9F] bg-[#FCFBF8] px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.13em] text-[#181715] hover:border-[#181715]"
+                        >
+                          KEEP PREFERENCES
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {parsedResumeMsg && (
                     <p className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
                       <Check size={11} /> {parsedResumeMsg}
@@ -1168,7 +1251,7 @@ export function RoleLedgerView({
               {/* Technical Skills */}
               <div>
                 <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
-                  TECHNICAL SKILLS USED FOR MATCHING
+                  SKILLS
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {techChoices.map((skill) => {
@@ -1367,7 +1450,7 @@ export function RoleLedgerView({
                       htmlFor="drawer-salary-floor"
                       className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
                     >
-                      SALARY FLOOR (USD/YR)
+                      MIN SALARY
                     </label>
                     <input
                       id="drawer-salary-floor"
@@ -1436,7 +1519,7 @@ export function RoleLedgerView({
                       htmlFor="drawer-scan-interval"
                       className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
                     >
-                      AUTOMATED SCAN CADENCE
+                      AUTO-SCAN
                     </label>
                     <select
                       id="drawer-scan-interval"
@@ -1465,7 +1548,7 @@ export function RoleLedgerView({
                 className="inline-flex flex-1 items-center justify-center gap-1.5 border border-[#181715] bg-[#181715] px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
               >
                 {savingPrefs && <LoaderCircle size={12} className="animate-spin" />}
-                {isSignedIn ? 'SAVE & RESCAN ROLES' : 'APPLY & RESCAN ROLES'}
+                {isSignedIn ? 'SAVE & RESCAN' : 'APPLY & RESCAN'}
               </button>
               <button
                 type="button"

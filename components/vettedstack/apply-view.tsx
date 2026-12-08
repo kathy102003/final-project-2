@@ -315,23 +315,20 @@ export function ApplyView({
         <main className="mx-auto max-w-6xl space-y-6 pb-14">
           <header className="flex flex-col justify-between gap-4 border-b border-[#DCD4C3] pb-5 sm:flex-row sm:items-end">
             <div>
-              <p className="eyebrow">SECTION IV · APPLICATION STUDIO</p>
+              <p className="eyebrow">APPLICATION STUDIO</p>
               <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">
-                Saved Tailored Applications
+                Saved Applications
               </h1>
-              <p className="mt-1.5 text-xs leading-6 text-[#5C554C]">
-                Select any saved role below to inspect, edit, or export its tailored resume, cover letter, and screening answers.
-              </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
               <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#6B6358]">
-                SHOWING {applications.length} SAVED ROLE{applications.length === 1 ? '' : 'S'}
+                {applications.length} SAVED
               </span>
               <Link
                 href="/"
                 className="border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] hover:bg-[#2E2B26]"
               >
-                OPEN ROLE LEDGER →
+                ROLE LEDGER →
               </Link>
             </div>
           </header>
@@ -419,10 +416,10 @@ export function ApplyView({
                         Tailored Resume
                       </span>
                       <span className="border border-[#C8BC9F] bg-[#F2EDE3] px-2 py-0.5 text-[10px] text-[#181715]">
-                        Cover Letter ({item.packet.coverLetterParagraphs.length}p)
+                        Cover Letter
                       </span>
                       <span className="border border-[#DCD4C3] bg-[#FCFBF8] px-2 py-0.5 text-[10px] text-[#5C554C]">
-                        {item.packet.screeningAnswers.length} Screening Answers
+                        {item.packet.screeningAnswers.length} Q&amp;A
                       </span>
                     </div>
                   </button>
@@ -436,7 +433,7 @@ export function ApplyView({
                       }}
                       className="border border-[#181715] bg-[#181715] px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
                     >
-                      OPEN RESUME &amp; COVER LETTER →
+                      OPEN →
                     </button>
 
                     <div className="flex shrink-0 items-center gap-2">
@@ -536,7 +533,7 @@ export function ApplyView({
               <ArrowLeft size={12} /> Back to role ledger
             </Link>
           )}
-          <div className="eyebrow">SECTION IV · EVIDENCE-LOCKED APPLICATION</div>
+          <div className="eyebrow">APPLICATION STUDIO</div>
           <h1 className="mt-2 font-serif text-4xl text-[#181715]">Application Studio</h1>
           <p className="mt-1.5 text-sm text-[#5C554C]">
             Tailored for <span className="font-medium text-[#181715]">{sanitizeJobTitle(active.jobTitle, active.company)}</span> at {active.company}
@@ -564,7 +561,7 @@ export function ApplyView({
               className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715] disabled:opacity-50"
             >
               <Save size={12} />
-              {savingEdits ? 'SAVING…' : 'SAVE & CLOSE'}
+              {savingEdits ? 'SAVING…' : 'SAVE'}
             </button>
           )}
           <button
@@ -572,7 +569,7 @@ export function ApplyView({
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 border border-[#181715] bg-[#181715] px-5 py-2.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] hover:bg-[#2E2B26]"
           >
-            <Download size={13} /> DOWNLOAD PDF PACKET
+            <Download size={13} /> EXPORT PDF
           </button>
         </div>
       </div>
@@ -615,7 +612,7 @@ export function ApplyView({
                     Tailored resume
                   </h2>
                   <p className="mt-0.5 text-[11px] text-[#6B6358]">
-                    Grounded in your uploaded profile &amp; resume · Click any line to edit
+                    Click any line to edit
                   </p>
                 </div>
               </div>
@@ -759,7 +756,7 @@ export function ApplyView({
                     Cover letter
                   </h2>
                   <p className="mt-0.5 text-[11px] text-[#6B6358]">
-                    Role-specific draft · Edit any paragraph inline
+                    Click any paragraph to edit
                   </p>
                 </div>
                 <EvidenceBadge source="Resume" />
@@ -822,7 +819,7 @@ export function ApplyView({
               SCREENING QUESTIONS
             </h3>
             <p className="mt-1 text-[11px] leading-5 text-[#5C554C]">
-              Grounded in your profile. Edit and copy before submitting.
+              Edit and copy before submitting.
             </p>
 
             <div className="mt-4 space-y-4">
@@ -867,7 +864,7 @@ export function ApplyView({
               onClick={() => window.print()}
               className="mt-5 inline-flex w-full items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-4 py-3 text-[10px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] hover:bg-[#2E2B26]"
             >
-              <Download size={13} /> DOWNLOAD PDF PACKET
+              <Download size={13} /> EXPORT PDF
             </button>
 
             {active.applyUrl && (

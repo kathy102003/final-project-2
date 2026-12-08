@@ -67,6 +67,16 @@ function mergeUniqueOptions(defaults: string[], current: string[]) {
   return merged
 }
 
+function setsDiffer(a: string[], b: string[]) {
+  const normA = new Set(a.map((v) => v.trim().toLowerCase()).filter(Boolean))
+  const normB = new Set(b.map((v) => v.trim().toLowerCase()).filter(Boolean))
+  if (normA.size !== normB.size) return true
+  for (const item of normA) {
+    if (!normB.has(item)) return true
+  }
+  return false
+}
+
 function buildDraftFromAnswers(answers: OnboardingAnswers): OnboardingAnswers {
   return {
     resumeFilename: answers.resumeFilename ?? '',
@@ -128,6 +138,8 @@ export function SettingsView({
   const [customDislikeInput, setCustomDislikeInput] = useState('')
   const [parsingResume, setParsingResume] = useState(false)
   const [parsedResumeMsg, setParsedResumeMsg] = useState('')
+  const [pendingParsedResume, setPendingParsedResume] =
+    useState<ParsedResumeResponse['parsed'] | null>(null)
   const [savingProfile, setSavingProfile] = useState(false)
   const [profileSaveMsg, setProfileSaveMsg] = useState('')
   const [profileSaveError, setProfileSaveError] = useState('')
@@ -159,6 +171,7 @@ export function SettingsView({
     setCustomSkillInput('')
     setCustomDislikeInput('')
     setParsedResumeMsg('')
+    setPendingParsedResume(null)
     setProfileSaveMsg('')
     setProfileSaveError('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -315,12 +328,29 @@ export function SettingsView({
         throw new Error(payload.error || 'Could not parse this resume file.')
       }
       const parsed = payload.parsed
+      const currentRoles = draftProfile?.roles ?? []
+      const currentLoves = draftProfile?.loves ?? []
+      const hasSavedPrefs = currentRoles.length > 0 || currentLoves.length > 0
+      const prefsDiffer =
+        hasSavedPrefs &&
+        ((parsed.roles.length > 0 && setsDiffer(currentRoles, parsed.roles)) ||
+          (parsed.loves.length > 0 && setsDiffer(currentLoves, parsed.loves)))
+
       setDraftProfile((prev) => {
         if (!prev) return prev
-        return {
+        const attached = {
           ...prev,
-          profileMode: 'resume',
+          profileMode: 'resume' as const,
           resumeFilename: parsed.resumeFilename || file.name,
+          resumeText: parsed.resumeText || prev.resumeText,
+          experienceSummary: parsed.experienceSummary || prev.experienceSummary,
+          projects: parsed.projects.length > 0 ? parsed.projects : prev.projects,
+        }
+        if (prefsDiffer) {
+          return attached
+        }
+        return {
+          ...attached,
           fullName: parsed.fullName || prev.fullName,
           email: parsed.email || prev.email,
           phone: parsed.phone || prev.phone,
@@ -329,14 +359,18 @@ export function SettingsView({
           githubUsername: parsed.githubUsername || prev.githubUsername,
           roles: parsed.roles.length > 0 ? parsed.roles : prev.roles,
           loves: parsed.loves.length > 0 ? parsed.loves : prev.loves,
-          resumeText: parsed.resumeText || prev.resumeText,
-          experienceSummary: parsed.experienceSummary || prev.experienceSummary,
-          projects: parsed.projects.length > 0 ? parsed.projects : prev.projects,
         }
       })
-      setParsedResumeMsg(
-        `PARSED · ${parsed.loves.length} SKILLS & ${parsed.roles.length} ROLES (CLICK SAVE TO APPLY)`,
-      )
+
+      if (prefsDiffer) {
+        setPendingParsedResume(parsed)
+        setParsedResumeMsg('')
+      } else {
+        setPendingParsedResume(null)
+        setParsedResumeMsg(
+          `PARSED · ${parsed.loves.length} SKILLS & ${parsed.roles.length} ROLES (CLICK SAVE)`,
+        )
+      }
     } catch (caught) {
       setProfileSaveError(
         caught instanceof Error ? caught.message : 'Could not parse this resume file.',
@@ -387,6 +421,7 @@ export function SettingsView({
       setProfiles(payload.profiles)
       setDraftProfile(buildDraftFromAnswers(normalizedDraft))
       setParsedResumeMsg('')
+      setPendingParsedResume(null)
       setProfileSaveMsg('Saved profile changes.')
       if (!githubHandle && cleanGithub) setGithubHandle(cleanGithub)
       if (!location && normalizedDraft.location) setLocation(normalizedDraft.location)
@@ -516,8 +551,8 @@ export function SettingsView({
   return (
     <main className="mx-auto max-w-4xl space-y-6 pb-14">
       <header className="print:hidden">
-        <p className="eyebrow">MEMBER ACCOUNT · PROFILE &amp; PREFERENCES</p>
-        <h1 className="mt-2 font-serif text-4xl text-[#181715]">Account &amp; Saved Dossiers</h1>
+        <p className="eyebrow">ACCOUNT</p>
+        <h1 className="mt-2 font-serif text-4xl text-[#181715]">Account</h1>
       </header>
 
       {/* In-Page Profile Tab Strip */}
@@ -644,21 +679,21 @@ export function SettingsView({
                       ) : (
                         <Save size={12} />
                       )}
-                      {savingProfile ? 'SAVING…' : 'SAVE PROFILE CHANGES'}
+                      {savingProfile ? 'SAVING…' : 'SAVE'}
                     </button>
 
                     <Link
                       href="/"
                       className="border border-[#C8BC9F] bg-[#FCFBF8] px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
                     >
-                      OPEN ROLE LEDGER →
+                      ROLE LEDGER →
                     </Link>
                   </div>
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                    EDITABLE CALIBRATION PROFILE
+                    PROFILE
                   </span>
                   {selectedProfile.isActive && (
                     <span className="border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
@@ -705,9 +740,9 @@ export function SettingsView({
               {/* Editable Matching Preferences Card */}
               <section className="border border-[#C8BC9F] bg-[#FCFBF8] p-6 sm:p-7">
                 <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                  MATCHING PREFERENCES
+                  PREFERENCES
                 </p>
-                <h3 className="mt-1 font-serif text-2xl text-[#181715]">Edit Calibration Criteria</h3>
+                <h3 className="mt-1 font-serif text-2xl text-[#181715]">Preferences</h3>
 
                 <div className="mt-5 space-y-5 text-xs">
                   {/* Target Roles */}
@@ -765,7 +800,7 @@ export function SettingsView({
                   {/* Technical Skills */}
                   <div>
                     <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
-                      TECHNICAL SKILLS USED FOR MATCHING
+                      SKILLS
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {techChoices.map((skill) => {
@@ -981,7 +1016,7 @@ export function SettingsView({
                         htmlFor="profile-tab-salary"
                         className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
                       >
-                        MINIMUM SALARY FLOOR (USD/YR)
+                        MIN SALARY
                       </label>
                       <input
                         id="profile-tab-salary"
@@ -1071,7 +1106,7 @@ export function SettingsView({
                           htmlFor="profile-tab-fullname"
                           className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
                         >
-                          FULL NAME
+                          CONTACT · NAME
                         </label>
                         <input
                           id="profile-tab-fullname"
@@ -1182,7 +1217,7 @@ export function SettingsView({
                       {parsingResume
                         ? 'PARSING…'
                         : hasResume
-                          ? 'UPLOAD / REPLACE RESUME'
+                          ? 'REPLACE RESUME'
                           : 'UPLOAD RESUME'}
                     </button>
 
@@ -1199,7 +1234,7 @@ export function SettingsView({
                         ) : (
                           <Clipboard size={12} />
                         )}
-                        {copiedResumeId === selectedProfile.id ? 'COPIED' : 'COPY RESUME TEXT'}
+                        {copiedResumeId === selectedProfile.id ? 'COPIED' : 'COPY'}
                       </button>
                     )}
 
@@ -1208,10 +1243,66 @@ export function SettingsView({
                       onClick={() => window.print()}
                       className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
                     >
-                      <Printer size={12} /> PRINT / SAVE PDF
+                      <Printer size={12} /> PRINT PDF
                     </button>
                   </div>
                 </div>
+
+                {pendingParsedResume && (
+                  <div className="mt-4 border border-[#8C7245] bg-[#F7F4EC] p-4">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
+                      RESUME DIFFERS FROM SAVED PREFERENCES
+                    </p>
+                    <p className="mt-1.5 text-xs leading-5 text-[#181715]">
+                      Detected{' '}
+                      {pendingParsedResume.roles.length > 0
+                        ? pendingParsedResume.roles.slice(0, 4).join(', ')
+                        : 'updated roles'}
+                      {pendingParsedResume.loves.length > 0
+                        ? ` · ${pendingParsedResume.loves.slice(0, 6).join(', ')}`
+                        : ''}
+                      . Keep your current preferences or sync them from this resume?
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const parsed = pendingParsedResume
+                          setDraftProfile((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  fullName: parsed.fullName || prev.fullName,
+                                  email: parsed.email || prev.email,
+                                  phone: parsed.phone || prev.phone,
+                                  location: parsed.location || prev.location,
+                                  education: parsed.education || prev.education,
+                                  githubUsername: parsed.githubUsername || prev.githubUsername,
+                                  roles: parsed.roles.length > 0 ? parsed.roles : prev.roles,
+                                  loves: parsed.loves.length > 0 ? parsed.loves : prev.loves,
+                                }
+                              : prev,
+                          )
+                          setPendingParsedResume(null)
+                          setParsedResumeMsg('Preferences synced from resume — click SAVE.')
+                        }}
+                        className="border border-[#181715] bg-[#181715] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+                      >
+                        SYNC PREFERENCES FROM RESUME
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingParsedResume(null)
+                          setParsedResumeMsg('Resume attached; saved preferences kept — click SAVE.')
+                        }}
+                        className="border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] text-[#181715] hover:border-[#181715]"
+                      >
+                        KEEP SAVED PREFERENCES
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {parsedResumeMsg && (
                   <p className="mt-4 inline-flex items-center gap-1.5 border border-[#BFA97E] bg-[#F2EDE3] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
@@ -1263,7 +1354,7 @@ export function SettingsView({
                       htmlFor="profile-tab-resume-text"
                       className="block text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]"
                     >
-                      FULL EXTRACTED RESUME CONTENT
+                      RESUME CONTENT
                     </label>
                     <textarea
                       id="profile-tab-resume-text"
@@ -1281,30 +1372,6 @@ export function SettingsView({
                   </div>
                 </div>
               </section>
-
-              {/* Bottom Save & Back Row */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border border-[#DCD4C3] bg-[#FCFBF8] px-6 py-4 print:hidden">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('overview')}
-                  className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
-                >
-                  ← BACK TO ACCOUNT
-                </button>
-                <button
-                  type="button"
-                  disabled={savingProfile || parsingResume}
-                  onClick={() => void handleSaveProfileTab()}
-                  className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-6 py-2.5 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
-                >
-                  {savingProfile ? (
-                    <LoaderCircle size={12} className="animate-spin" />
-                  ) : (
-                    <Save size={12} />
-                  )}
-                  {savingProfile ? 'SAVING…' : 'SAVE PROFILE CHANGES'}
-                </button>
-              </div>
             </div>
           )
         })()
@@ -1431,7 +1498,7 @@ export function SettingsView({
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DEC9] pb-4">
               <div>
                 <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                  SAVED RESUMES &amp; CALIBRATION PROFILES
+                  SAVED PROFILES
                 </p>
                 <h2 className="mt-1 font-serif text-2xl text-[#181715]">
                   {profiles.length} saved profile{profiles.length === 1 ? '' : 's'}
@@ -1441,7 +1508,7 @@ export function SettingsView({
                 href="/"
                 className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
               >
-                OPEN ROLE LEDGER →
+                ROLE LEDGER →
               </Link>
             </div>
 
@@ -1468,7 +1535,7 @@ export function SettingsView({
                           </span>
                         )}
                         <span className="text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                          EDIT PROFILE &amp; RESUME →
+                          EDIT →
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-[#5C554C]">
@@ -1522,7 +1589,7 @@ export function SettingsView({
           <section className="flex flex-col gap-3 border border-[#DCD4C3] bg-[#FCFBF8] p-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#181715]">Session</h2>
-              <p className="mt-1 text-xs text-[#5C554C]">Log out of VettedStack on this device.</p>
+              <p className="mt-1 text-xs text-[#5C554C]">Sign out on this device.</p>
             </div>
             <form action={logoutAccount}>
               <button className="inline-flex items-center gap-2 border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]">
@@ -1534,7 +1601,7 @@ export function SettingsView({
           <section className="flex flex-col gap-3 border border-[#D6BEA0] bg-[#FCFBF8] p-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#8B4A2B]">Delete account</h2>
-              <p className="mt-1 text-xs text-[#5C554C]">Permanently remove your profile and saved application data.</p>
+              <p className="mt-1 text-xs text-[#5C554C]">Permanently delete your account and data.</p>
             </div>
             <form action={deleteAccount}>
               <button className="inline-flex items-center gap-2 border border-[#D6BEA0] bg-[#FBF5EC] px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#8B4A2B] hover:border-[#8B4A2B]">
