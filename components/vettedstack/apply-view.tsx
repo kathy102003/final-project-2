@@ -7,19 +7,25 @@ import {
   ArrowUpRight,
   BadgeCheck,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clipboard,
   Download,
   ExternalLink,
   FileText,
+  FolderGit2,
+  GitBranch,
   Info,
   LoaderCircle,
   LockKeyhole,
   RefreshCw,
   Save,
+  Sparkles,
   Trash2,
+  Wrench,
   X,
 } from 'lucide-react'
-import type { SavedApplication, TailoredPacket } from '@/lib/application-studio'
+import type { ProjectActionCard, SavedApplication, TailoredPacket } from '@/lib/application-studio'
 import { buildCompanyLogoCandidates } from '@/lib/company-logo'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
 import { sanitizeJobTitle, type CuratedRole } from '@/lib/role-ledger'
@@ -110,11 +116,19 @@ export function ApplyView({
   const [tailorTarget, setTailorTarget] = useState<TailorTarget | null>(null)
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState('')
-  const [activeDocument, setActiveDocument] = useState<'resume' | 'letter'>('resume')
+  const [activeDocument, setActiveDocument] = useState<'resume' | 'letter' | 'projects'>('resume')
   const [copied, setCopied] = useState<string | null>(null)
   const [copyError, setCopyError] = useState('')
   const [savingEdits, setSavingEdits] = useState(false)
   const [gridNotice, setGridNotice] = useState('')
+  const [expandedReadmeIdx, setExpandedReadmeIdx] = useState<number | null>(null)
+  const [publishCardIdx, setPublishCardIdx] = useState<number | null>(null)
+  const [publishRepoName, setPublishRepoName] = useState('')
+  const [publishDescription, setPublishDescription] = useState('')
+  const [publishToken, setPublishToken] = useState('')
+  const [publishPrivate, setPublishPrivate] = useState(false)
+  const [publishingRepo, setPublishingRepo] = useState(false)
+  const [publishError, setPublishError] = useState('')
 
   const active = activeId ? (applications.find((app) => app.id === activeId) ?? null) : null
 
@@ -184,9 +198,122 @@ export function ApplyView({
   function closeToSavedGrid(tab: 'applications' | 'saved' = 'applications') {
     setStudioTab(tab)
     setActiveId(null)
+    setExpandedReadmeIdx(null)
+    setPublishCardIdx(null)
     if (typeof window !== 'undefined' && window.location.search) {
       window.history.replaceState(null, '', '/apply')
     }
+  }
+
+  function openPublishModal(idx: number, card: ProjectActionCard) {
+    setPublishCardIdx(idx)
+    setPublishRepoName(card.repoName || 'portfolio-project')
+    setPublishDescription(card.whyItHelpsThisJob.slice(0, 260))
+    setPublishError('')
+  }
+
+  async function handlePublishBlueprintToGitHub(event: React.FormEvent) {
+    event.preventDefault()
+    if (!active || publishCardIdx === null) return
+    const recs = active.packet.projectRecommendations || []
+    const card = recs[publishCardIdx]
+    if (!card || !card.readmeMarkdown) {
+      setPublishError('This project card does not have README content to publish.')
+      return
+    }
+
+    setPublishingRepo(true)
+    setPublishError('')
+    try {
+      const response = await fetch('/api/github-blueprint/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: publishToken,
+          repoName: publishRepoName,
+          description: publishDescription,
+          isPrivate: publishPrivate,
+          readmeMarkdown: card.readmeMarkdown,
+        }),
+      })
+      const payload = (await response.json()) as {
+        repoUrl?: string
+        repoName?: string
+        error?: string
+      }
+      if (!response.ok || !payload.repoUrl) {
+        throw new Error(payload.error || 'Could not create GitHub repository.')
+      }
+
+      const publishedUrl = payload.repoUrl
+      const nextRepoName = payload.repoName || publishRepoName
+      const nextPacket: TailoredPacket = {
+        ...active.packet,
+        projectRecommendations: recs.map((item, idx) =>
+          idx === publishCardIdx ? { ...item, repoUrl: publishedUrl, repoName: nextRepoName } : item,
+        ),
+      }
+
+      setApplications((current) =>
+        current.map((app) => (app.id === active.id ? { ...app, packet: nextPacket } : app)),
+      )
+
+      if (isSignedIn) {
+        await fetch('/api/applications', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: active.id, packet: nextPacket }),
+        }).catch(() => {})
+      }
+
+      setPublishToken('')
+      setPublishCardIdx(null)
+    } catch (caught) {
+      setPublishError(caught instanceof Error ? caught.message : 'Could not publish repository.')
+    } finally {
+      setPublishingRepo(false)
+    }
+  }
+
+  async function handleGenerateProjectPlan() {
+    if (!active) return
+    if (!activeProfileAnswers && !tailorTarget?.profile) {
+      setGenerateError('Calibrate a profile first to generate tailored project recommendations.')
+      return
+    }
+    const matchingSavedJob = savedJobs.find((j) => j.id === active.jobId)
+    const fallbackJob: CuratedRole =
+      tailorTarget && tailorTarget.job.id === active.jobId
+        ? tailorTarget.job
+        : matchingSavedJob || {
+            id: active.jobId,
+            title: sanitizeJobTitle(active.jobTitle, active.company),
+            company: active.company,
+            location: active.location || 'Remote',
+            posted: 'Active',
+            salary: '',
+            scheduleType: 'Full-time',
+            source: 'Application Studio',
+            applyUrl: active.applyUrl,
+            aboutCompany: `${active.company} engineering team.`,
+            roleMandate: active.packet.headline || sanitizeJobTitle(active.jobTitle, active.company),
+            overallMatch: active.matchScore ?? 75,
+            skillBreakdown: (active.packet.skills || []).slice(0, 6).map((skill) => ({
+              skill,
+              percent: 80,
+              matched: true,
+            })),
+            missingCompetencies: [],
+            ghostProbability: 0,
+            ghostSignals: [],
+            verdictLine: '',
+            isVerifiedActive: true,
+          }
+
+    const profileToUse = tailorTarget?.profile || activeProfileAnswers!
+    const target: TailorTarget = { job: fallbackJob, profile: profileToUse }
+    setTailorTarget(target)
+    await generateForTarget(target, true)
   }
 
   function updateActivePacket(updater: (packet: TailoredPacket) => TailoredPacket) {
@@ -776,6 +903,18 @@ export function ApplyView({
             >
               <Clipboard size={13} /> Cover letter
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeDocument === 'projects'}
+              onClick={() => setActiveDocument('projects')}
+              className={activeDocument === 'projects' ? 'document-tab active' : 'document-tab'}
+            >
+              <FolderGit2 size={13} /> Projects for this role
+              {(packet.projectRecommendations?.length ?? 0) > 0
+                ? ` (${packet.projectRecommendations!.length})`
+                : ''}
+            </button>
           </div>
 
           {activeDocument === 'resume' ? (
@@ -922,7 +1061,7 @@ export function ApplyView({
                 <Info size={13} /> Edit any bullet inline. Verified badges indicate where each claim originated.
               </div>
             </section>
-          ) : (
+          ) : activeDocument === 'letter' ? (
             <section className="document-card" role="tabpanel">
               <div className="document-toolbar">
                 <div>
@@ -958,6 +1097,168 @@ export function ApplyView({
                 ))}
               </div>
             </section>
+          ) : (
+            <section className="document-card" role="tabpanel">
+              <div className="document-toolbar">
+                <div>
+                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#181715]">
+                    Job-targeted project plan
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-[#6B6358]">
+                    Prioritizes upgrading your existing repos &amp; projects first; uses Blueprint Mode builds when starting fresh.
+                  </p>
+                </div>
+              </div>
+
+              {(packet.projectRecommendations?.length ?? 0) > 0 ? (
+                <div className="divide-y divide-[#E5DEC9]">
+                  {packet.projectRecommendations!.map((card, idx) => {
+                    const isUpgrade = card.mode === 'upgrade_existing'
+                    const readmeOpen = expandedReadmeIdx === idx
+                    return (
+                      <article key={`${card.repoName}-${idx}`} className="p-6">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] ${
+                                  isUpgrade
+                                    ? 'border-[#BFA97E] bg-[#F2EDE3] text-[#181715]'
+                                    : 'border-[#8C7245] bg-[#181715] text-[#F6F3EC]'
+                                }`}
+                              >
+                                {isUpgrade ? <Wrench size={10} /> : <Sparkles size={10} />}
+                                {isUpgrade ? `UPGRADE EXISTING · ${card.source}` : `BLUEPRINT MODE · ${card.source}`}
+                              </span>
+                              <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                                {card.estimatedEffort}
+                              </span>
+                            </div>
+                            <h3 className="mt-2.5 font-serif text-2xl text-[#181715]">{card.title}</h3>
+                            <p className="mt-0.5 text-[11px] font-mono text-[#6B6358]">{card.repoName}</p>
+                          </div>
+
+                          {card.repoUrl && (
+                            <a
+                              href={card.repoUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                            >
+                              {isUpgrade ? 'VIEW REPO' : 'VIEW ON GITHUB'} <ArrowUpRight size={12} />
+                            </a>
+                          )}
+                        </div>
+
+                        <p className="mt-3 text-xs leading-6 text-[#4A443C]">{card.whyItHelpsThisJob}</p>
+
+                        {card.targetSkills.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {card.targetSkills.map((skill) => (
+                              <span
+                                key={skill}
+                                className="border border-[#C8BC9F] bg-[#F2EDE3] px-2.5 py-0.5 text-[10px] text-[#181715]"
+                              >
+                                {skill}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="mt-4 border-t border-[#EAE2D6] pt-4">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#8C7245]">
+                            {isUpgrade ? 'UPGRADE STEPS FOR THIS ROLE' : 'BUILD MILESTONES'}
+                          </p>
+                          <ol className="mt-2.5 space-y-2">
+                            {card.actionSteps.map((step, sIdx) => (
+                              <li key={sIdx} className="flex gap-3 text-xs leading-5 text-[#181715]">
+                                <span className="font-serif text-[#8C7245]">
+                                  {String(sIdx + 1).padStart(2, '0')}
+                                </span>
+                                <span>{step}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+
+                        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                          {isUpgrade ? (
+                            <Link
+                              href="/audit"
+                              className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-3.5 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                            >
+                              OPEN GITHUB AUDIT →
+                            </Link>
+                          ) : (
+                            <>
+                              {isSignedIn && !card.repoUrl && card.readmeMarkdown && (
+                                <button
+                                  type="button"
+                                  onClick={() => openPublishModal(idx, card)}
+                                  className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+                                >
+                                  <GitBranch size={12} /> ADD TO GITHUB
+                                </button>
+                              )}
+                              {card.readmeMarkdown && (
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedReadmeIdx(readmeOpen ? null : idx)}
+                                  className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-3.5 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                                >
+                                  {readmeOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                  {readmeOpen ? 'HIDE README' : 'PREVIEW README'}
+                                </button>
+                              )}
+                              {card.readmeMarkdown && (
+                                <button
+                                  type="button"
+                                  onClick={() => void copyAnswer(`readme-${idx}`, card.readmeMarkdown!)}
+                                  className="inline-flex items-center gap-1.5 border border-[#DCD4C3] bg-[#FCFBF8] px-3.5 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+                                >
+                                  <Clipboard size={11} />
+                                  {copied === `readme-${idx}` ? 'COPIED README' : 'COPY README'}
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+
+                        {!isUpgrade && readmeOpen && card.readmeMarkdown && (
+                          <pre className="mt-4 max-h-80 overflow-auto border border-[#DCD4C3] bg-[#F7F4EC] p-4 font-mono text-[11px] leading-5 text-[#181715] whitespace-pre-wrap">
+                            {card.readmeMarkdown}
+                          </pre>
+                        )}
+                      </article>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="p-8 text-center">
+                  <p className="font-serif text-xl text-[#181715]">No role-specific projects attached yet</p>
+                  <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-[#5C554C]">
+                    This packet was created before job-targeted project planning was enabled. Generate a plan to inspect existing repo upgrades first or Blueprint Mode starter projects.
+                  </p>
+                  <div className="mt-5 flex flex-wrap justify-center gap-3">
+                    <button
+                      type="button"
+                      disabled={generating}
+                      onClick={() => void handleGenerateProjectPlan()}
+                      className="inline-flex items-center gap-2 border border-[#181715] bg-[#181715] px-5 py-2.5 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
+                    >
+                      <RefreshCw size={12} className={generating ? 'animate-spin' : ''} />
+                      {generating ? 'GENERATING…' : 'GENERATE PROJECT PLAN'}
+                    </button>
+                    <Link
+                      href="/audit"
+                      className="inline-flex items-center gap-2 border border-[#C8BC9F] bg-[#FCFBF8] px-5 py-2.5 text-[10px] font-medium uppercase tracking-[0.15em] text-[#181715] hover:border-[#181715]"
+                    >
+                      OPEN GITHUB STUDIO →
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </section>
           )}
         </div>
 
@@ -977,7 +1278,13 @@ export function ApplyView({
             </div>
 
             <div className="mt-5 flex flex-col gap-2.5">
-              {['Tailored resume', 'Cover letter', 'Screening answers', 'Evidence-grounded'].map((item) => (
+              {[
+                'Tailored resume',
+                'Cover letter',
+                'Screening answers',
+                ...((packet.projectRecommendations?.length ?? 0) > 0 ? ['Project plan'] : []),
+                'Evidence-grounded',
+              ].map((item) => (
                 <div key={item} className="flex items-center justify-between text-xs">
                   <span className="text-[#5C554C]">{item}</span>
                   <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[#8C7245]">
@@ -1059,11 +1366,116 @@ export function ApplyView({
           >
             <span>Strengthen repo proof first</span>
             <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-              GitHub Audit →
+              GitHub Audit &amp; Blueprints →
             </span>
           </Link>
         </aside>
       </div>
+
+      {publishCardIdx !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add project blueprint to GitHub"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="w-full max-w-lg border border-[#BFA97E] bg-[#FCFBF8] p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-[#E5DEC9] pb-4">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8C7245]">
+                  BLUEPRINT MODE · PUBLISH REPOSITORY
+                </p>
+                <h2 className="mt-1 font-serif text-2xl text-[#181715]">Add to GitHub</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPublishCardIdx(null)}
+                aria-label="Close publish dialog"
+                className="border border-[#DCD4C3] p-1.5 text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handlePublishBlueprintToGitHub(e)} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5C554C]">
+                  Repository Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={publishRepoName}
+                  onChange={(e) => setPublishRepoName(e.target.value)}
+                  className="mt-1.5 w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5C554C]">
+                  Description
+                </label>
+                <input
+                  type="text"
+                  value={publishDescription}
+                  onChange={(e) => setPublishDescription(e.target.value)}
+                  className="mt-1.5 w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5C554C]">
+                  GitHub Personal Access Token (one-time, never stored)
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder="ghp_... or github_pat_..."
+                  value={publishToken}
+                  onChange={(e) => setPublishToken(e.target.value)}
+                  className="mt-1.5 w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                />
+                <p className="mt-1 text-[11px] text-[#6B6358]">
+                  Needs repo creation + contents write permission. Creates the repository and commits the tailored README.md.
+                </p>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-[#181715]">
+                <input
+                  type="checkbox"
+                  checked={publishPrivate}
+                  onChange={(e) => setPublishPrivate(e.target.checked)}
+                />
+                Create as a private repository
+              </label>
+
+              {publishError && (
+                <p role="alert" className="border border-[#D6BEA0] bg-[#FBF5EC] px-3 py-2 text-xs text-[#8B4A2B]">
+                  {publishError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPublishCardIdx(null)}
+                  className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                >
+                  CANCEL
+                </button>
+                <button
+                  type="submit"
+                  disabled={publishingRepo}
+                  className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-5 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
+                >
+                  <GitBranch size={12} />
+                  {publishingRepo ? 'CREATING REPO…' : 'CREATE REPO & COMMIT README'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

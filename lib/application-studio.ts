@@ -27,6 +27,19 @@ export type ScreeningAnswer = {
   answer: string
 }
 
+export type ProjectActionCard = {
+  mode: 'upgrade_existing' | 'blueprint'
+  source: 'GitHub Repo' | 'Resume Project' | 'Saved Blueprint' | 'New Blueprint'
+  title: string
+  repoName: string
+  repoUrl?: string | null
+  whyItHelpsThisJob: string
+  targetSkills: string[]
+  actionSteps: string[]
+  estimatedEffort: string
+  readmeMarkdown?: string | null
+}
+
 export type TailoredPacket = {
   candidateName: string
   contactLine: string
@@ -37,6 +50,7 @@ export type TailoredPacket = {
   skills: string[]
   coverLetterParagraphs: string[]
   screeningAnswers: ScreeningAnswer[]
+  projectRecommendations?: ProjectActionCard[]
 }
 
 export type SavedApplication = {
