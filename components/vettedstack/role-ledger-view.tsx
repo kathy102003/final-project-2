@@ -1798,12 +1798,14 @@ export function RoleLedgerView({
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {employmentTypeOptions.map((option) => {
-                      const selected = (draft.employmentTypes ?? []).includes(option)
+                      const selected = (draft.employmentTypes?.[0] ?? 'Full-time') === option
                       return (
                         <button
                           key={option}
                           type="button"
-                          onClick={() => toggleDraftArray('employmentTypes', option)}
+                          onClick={() =>
+                            setDraft((prev) => (prev ? { ...prev, employmentTypes: [option] } : prev))
+                          }
                           className={`border px-3 py-1.5 text-[11px] transition ${
                             selected
                               ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'

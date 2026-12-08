@@ -80,19 +80,6 @@ export function OnboardingView({
     update(current.includes(value) ? current.filter((item) => item !== value) : [...current, value])
   }
 
-  function toggleEmploymentType(value: string) {
-    if (value === 'Does not matter') {
-      setEmploymentTypes(employmentTypes.includes('Does not matter') ? [] : ['Does not matter'])
-      return
-    }
-    const withoutAny = employmentTypes.filter((item) => item !== 'Does not matter')
-    setEmploymentTypes(
-      withoutAny.includes(value)
-        ? withoutAny.filter((item) => item !== value)
-        : [...withoutAny, value],
-    )
-  }
-
   function addCustom(value: string, current: string[], update: (values: string[]) => void, clear: () => void) {
     const cleaned = value.trim().replace(/\s+/g, ' ').slice(0, 60)
     if (cleaned && !current.some((item) => item.toLowerCase() === cleaned.toLowerCase())) update([...current, cleaned])
@@ -297,7 +284,7 @@ export function OnboardingView({
           <fieldset className="salary-panel"><div className="salary-heading"><div><legend className="field-label">Minimum base compensation</legend><p>Roles below this annual floor are automatically excluded.</p></div><strong>${salaryFloor.toLocaleString('en-US')} / yr</strong></div><label className="salary-slider-label" htmlFor="salary-floor"><span>$70K</span><input id="salary-floor" type="range" min="70000" max="260000" step="5000" value={salaryFloor} onChange={(event) => setSalaryFloor(Number(event.target.value))} /><span>$260K+</span></label></fieldset>
         </div>}
 
-        {step === 3 && <div className="wizard-fields"><fieldset><legend className="field-label">Employment type <span>CHOOSE ANY</span></legend><div className="selection-grid">{employmentTypeOptions.map((item) => <button key={item} type="button" onClick={() => toggleEmploymentType(item)} aria-pressed={employmentTypes.includes(item)} className={`selection-card ${employmentTypes.includes(item) ? 'selection-card-active' : ''}`}><BriefcaseBusiness size={17} /><span>{item}</span>{employmentTypes.includes(item) && <Check size={15} className="ml-auto" />}</button>)}</div></fieldset><fieldset><legend className="field-label">Work arrangement</legend><div className="selection-grid">{workStyles.map((item) => toggleCard(item, workStyle, setWorkStyle, item === 'Remote' ? Laptop : item === 'Hybrid' ? MapPin : item === 'On-site' ? Target : Sparkles))}</div></fieldset><fieldset><legend className="field-label">Company size</legend><div className="selection-grid">{companySizes.map((item) => toggleCard(item, companySize, setCompanySize, Users))}</div></fieldset></div>}
+        {step === 3 && <div className="wizard-fields"><fieldset><legend className="field-label">Employment type</legend><div className="selection-grid">{employmentTypeOptions.map((item) => toggleCard(item, employmentTypes[0] ?? 'Full-time', (value) => setEmploymentTypes([value]), BriefcaseBusiness))}</div></fieldset><fieldset><legend className="field-label">Work arrangement</legend><div className="selection-grid">{workStyles.map((item) => toggleCard(item, workStyle, setWorkStyle, item === 'Remote' ? Laptop : item === 'Hybrid' ? MapPin : item === 'On-site' ? Target : Sparkles))}</div></fieldset><fieldset><legend className="field-label">Company size</legend><div className="selection-grid">{companySizes.map((item) => toggleCard(item, companySize, setCompanySize, Users))}</div></fieldset></div>}
 
         {error && <p role="alert" className="form-error">{error}</p>}
         <div className="wizard-footer"><button type="button" className="back-link" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0 || busy || parsing}>Back</button><div className="wizard-actions"><button type="button" className="skip-link" onClick={skip} disabled={busy || parsing}>Skip this step <span aria-hidden="true">→</span></button>{step < 3 ? <Button type="button" disabled={parsing} onClick={() => setStep((current) => Math.min(3, current + 1))} className="action-button">Continue <ArrowRight data-icon="inline-end" /></Button> : <Button type="button" onClick={() => void finish()} disabled={busy || parsing} className="action-button">{busy ? 'Loading matches…' : submitLabel} {!busy && <ArrowRight data-icon="inline-end" />}</Button>}</div></div>

@@ -979,12 +979,17 @@ export function SettingsView({
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {employmentTypeOptions.map((option) => {
-                          const selected = (draftProfile.employmentTypes ?? []).includes(option)
+                          const selected = (draftProfile.employmentTypes?.[0] ?? 'Full-time') === option
                           return (
                             <button
                               key={option}
                               type="button"
-                              onClick={() => toggleDraftArray('employmentTypes', option)}
+                              onClick={() => {
+                                setProfileSaveMsg('')
+                                setDraftProfile((prev) =>
+                                  prev ? { ...prev, employmentTypes: [option] } : prev,
+                                )
+                              }}
                               className={`border px-2.5 py-1 text-[11px] transition ${
                                 selected
                                   ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
