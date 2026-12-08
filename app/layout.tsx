@@ -4,6 +4,7 @@ import './globals.css'
 import './relative-fonts.css'
 import './auth.css'
 import './calibration-enhancements.css'
+import './auth-contrast.css'
 
 export const metadata: Metadata = {
   title: 'VettedStack — Find work that fits',
