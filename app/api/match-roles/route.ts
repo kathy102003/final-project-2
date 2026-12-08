@@ -4,9 +4,9 @@ import { NextRequest } from 'next/server'
 import { sql } from 'drizzle-orm'
 import { getAuthSession } from '@/lib/auth-session'
 import { listUserProfiles, updateProfileSettings } from '@/lib/calibration-profiles'
+import { buildCompanyLogoCandidates } from '@/lib/company-logo'
 import { getDb } from '@/lib/db'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
-import { buildCompanyLogoCandidates } from '@/lib/company-logo'
 import { scoreMatchedRoles, type RawJobForMatching } from '@/lib/role-ledger'
 
 export const runtime = 'nodejs'
@@ -29,6 +29,139 @@ type SerpApiJob = {
   share_link?: string
 }
 
+type SerpApiIndeedJob = {
+  job_id?: string
+  id?: string
+  title?: string
+  company_name?: string
+  company?: string
+  location?: string
+  description?: string
+  snippet?: string
+  via?: string
+  thumbnail?: string
+  company_logo?: string
+  posted_at?: string
+  date?: string
+  job_type?: string
+  job_types?: string[]
+  salary?:
+    | string
+    | {
+        text?: string
+        min?: number | string
+        max?: number | string
+        type?: string
+      }
+  detected_extensions?: {
+    posted_at?: string
+    schedule_type?: string
+    salary?: string
+  }
+  apply_link?: string
+  link?: string
+  job_link?: string
+}
+
+type RemotiveJob = {
+  id?: number | string
+  url?: string
+  title?: string
+  company_name?: string
+  company_logo?: string
+  job_type?: string
+  publication_date?: string
+  candidate_required_location?: string
+  salary?: string
+  description?: string
+}
+
+type JSearchJob = {
+  job_id?: string
+  job_title?: string
+  employer_name?: string
+  employer_logo?: string
+  job_publisher?: string
+  job_apply_link?: string
+  job_google_link?: string
+  job_description?: string
+  job_is_remote?: boolean
+  job_city?: string
+  job_state?: string
+  job_country?: string
+  job_employment_type?: string
+  job_posted_at_timestamp?: number
+  job_min_salary?: number | null
+  job_max_salary?: number | null
+  job_salary_period?: string | null
+}
+
+function normalizeSourceLabel(raw?: string | null, fallback = 'Google Jobs'): string {
+  if (!raw || typeof raw !== 'string') return fallback
+  const cleaned = raw.replace(/^via\s+/i, '').trim()
+  return (cleaned || fallback).slice(0, 120)
+}
+
+function detectBoardFromLinks(
+  via: string | undefined,
+  applyOptions?: Array<{ title?: string; link?: string }>,
+  shareLink?: string,
+  preferredSourceLabel?: string,
+): string {
+  const normalizedVia = normalizeSourceLabel(via, '')
+  const links = [
+    ...(Array.isArray(applyOptions) ? applyOptions.map((opt) => opt.link || '') : []),
+    shareLink || '',
+  ]
+  const titles = Array.isArray(applyOptions) ? applyOptions.map((opt) => opt.title || '') : []
+  const hasLinkedIn = links.some((link) => /linkedin\.com/i.test(link)) || titles.some((t) => /linkedin/i.test(t))
+  const hasIndeed = links.some((link) => /indeed\.com/i.test(link)) || titles.some((t) => /indeed/i.test(t))
+
+  if (preferredSourceLabel === 'LinkedIn' && hasLinkedIn) return 'LinkedIn'
+  if (preferredSourceLabel === 'Indeed' && hasIndeed) return 'Indeed'
+  if (!normalizedVia || /^google jobs$/i.test(normalizedVia)) {
+    if (hasLinkedIn) return 'LinkedIn'
+    if (hasIndeed) return 'Indeed'
+  }
+  return normalizedVia || preferredSourceLabel || 'Google Jobs'
+}
+
+function stripHtmlTags(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function formatRelativeDate(input?: string | number | null): string {
+  if (!input) return 'Recently posted'
+  const date = typeof input === 'number' ? new Date(input * 1000) : new Date(input)
+  if (Number.isNaN(date.getTime())) return 'Recently posted'
+  const diffHours = Math.max(1, Math.round((Date.now() - date.getTime()) / (1000 * 60 * 60)))
+  if (diffHours < 24) return `${diffHours} hours ago`
+  const diffDays = Math.max(1, Math.round(diffHours / 24))
+  return `${diffDays} day${diffDays === 1 ? '' : 's'} ago`
+}
+
+function formatIndeedSalary(salary: SerpApiIndeedJob['salary']): string {
+  if (!salary) return ''
+  if (typeof salary === 'string') return salary.trim().slice(0, 120)
+  if (typeof salary.text === 'string' && salary.text.trim()) return salary.text.trim().slice(0, 120)
+  const minVal = salary.min !== undefined && salary.min !== '' ? Number(salary.min) : null
+  const maxVal = salary.max !== undefined && salary.max !== '' ? Number(salary.max) : null
+  const unit = salary.type ? ` ${salary.type}` : ''
+  if (minVal && maxVal) {
+    return `$${minVal.toLocaleString('en-US')} - $${maxVal.toLocaleString('en-US')}${unit}`.slice(0, 120)
+  }
+  if (minVal) return `$${minVal.toLocaleString('en-US')}${unit}`.slice(0, 120)
+  if (maxVal) return `$${maxVal.toLocaleString('en-US')}${unit}`.slice(0, 120)
+  return ''
+}
+
 function buildSearchQueries(profile: OnboardingAnswers): string[] {
   const roles = Array.isArray(profile.roles) ? profile.roles.filter(Boolean) : []
   const skills = Array.isArray(profile.loves) ? profile.loves.filter(Boolean).slice(0, 1) : []
@@ -46,7 +179,12 @@ function buildSearchQueries(profile: OnboardingAnswers): string[] {
   return [`${remoteFlag}${roleTerm}${skillSuffix}`.trim().slice(0, 120)]
 }
 
-async function querySerpApiOnce(apiKey: string, q: string, location: string): Promise<{ ok: boolean; status: number; jobs: RawJobForMatching[] }> {
+async function queryGoogleJobsOnce(
+  apiKey: string,
+  q: string,
+  location: string,
+  preferredSourceLabel?: string,
+): Promise<{ ok: boolean; status: number; jobs: RawJobForMatching[] }> {
   const params = new URLSearchParams({
     engine: 'google_jobs',
     q,
@@ -57,7 +195,7 @@ async function querySerpApiOnce(apiKey: string, q: string, location: string): Pr
   const response = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
     headers: { Accept: 'application/json' },
     cache: 'no-store',
-    signal: AbortSignal.timeout(35_000),
+    signal: AbortSignal.timeout(30_000),
   })
   if (!response.ok) {
     return { ok: false, status: response.status, jobs: [] }
@@ -65,18 +203,39 @@ async function querySerpApiOnce(apiKey: string, q: string, location: string): Pr
   const data = (await response.json()) as { jobs_results?: SerpApiJob[] }
   const rows = Array.isArray(data.jobs_results) ? data.jobs_results : []
   const jobs = rows.map((job, index): RawJobForMatching => {
-    const applyLink = job.apply_options?.find(
+    const applyOptions = Array.isArray(job.apply_options) ? job.apply_options : []
+    const linkedInOption = applyOptions.find(
+      (opt) =>
+        typeof opt.link === 'string' &&
+        opt.link.startsWith('http') &&
+        (/linkedin\.com/i.test(opt.link) || /linkedin/i.test(opt.title || '')),
+    )?.link
+    const indeedOption = applyOptions.find(
+      (opt) =>
+        typeof opt.link === 'string' &&
+        opt.link.startsWith('http') &&
+        (/indeed\.com/i.test(opt.link) || /indeed/i.test(opt.title || '')),
+    )?.link
+    const defaultApplyLink = applyOptions.find(
       (opt) => typeof opt.link === 'string' && opt.link.startsWith('http'),
     )?.link
     const shareLink = typeof job.share_link === 'string' && job.share_link.startsWith('http')
       ? job.share_link
       : undefined
+
+    const preferredLink =
+      preferredSourceLabel === 'LinkedIn'
+        ? linkedInOption
+        : preferredSourceLabel === 'Indeed'
+          ? indeedOption
+          : undefined
+
     const companyName = (job.company_name || 'Company not listed').trim().slice(0, 160)
     const logoCandidates = buildCompanyLogoCandidates({
       company: companyName,
       primaryLogo: job.thumbnail,
       applyUrls: [
-        ...(Array.isArray(job.apply_options) ? job.apply_options.map((opt) => opt.link) : []),
+        ...applyOptions.map((opt) => opt.link),
         shareLink,
       ],
     })
@@ -90,45 +249,277 @@ async function querySerpApiOnce(apiKey: string, q: string, location: string): Pr
       posted: (job.detected_extensions?.posted_at || 'Recently posted').trim().slice(0, 80),
       scheduleType: (job.detected_extensions?.schedule_type || '').trim().slice(0, 80),
       salary: (job.detected_extensions?.salary || '').trim().slice(0, 120),
-      source: (job.via || 'Google Jobs via SerpApi').trim().slice(0, 120),
+      source: detectBoardFromLinks(job.via, applyOptions, shareLink, preferredSourceLabel),
       logo: logoCandidates[0] ?? null,
-      applyUrl: applyLink || shareLink || null,
+      applyUrl: preferredLink || defaultApplyLink || shareLink || null,
     }
   })
   return { ok: true, status: response.status, jobs }
 }
 
-async function fetchLiveJobsForQueries(queries: string[], location: string): Promise<RawJobForMatching[]> {
+async function querySerpApiIndeedOnce(
+  apiKey: string,
+  q: string,
+  location: string,
+  workStyle?: string,
+): Promise<RawJobForMatching[]> {
+  try {
+    const params = new URLSearchParams({
+      engine: 'indeed_jobs',
+      q,
+      api_key: apiKey,
+    })
+    const cleanLocation = location.trim()
+    const effectiveLocation =
+      workStyle === 'Remote' && (!cleanLocation || /^united states$/i.test(cleanLocation))
+        ? 'Remote'
+        : cleanLocation
+    if (effectiveLocation) {
+      params.set('l', effectiveLocation)
+    }
+
+    const response = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(25_000),
+    })
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        jobs_results?: SerpApiIndeedJob[]
+        organic_results?: SerpApiIndeedJob[]
+      }
+      const rows = Array.isArray(data.jobs_results)
+        ? data.jobs_results
+        : Array.isArray(data.organic_results)
+          ? data.organic_results
+          : []
+
+      if (rows.length > 0) {
+        return rows.map((job, index): RawJobForMatching => {
+          const companyName = (job.company_name || job.company || 'Company not listed')
+            .trim()
+            .slice(0, 160)
+          const applyUrl =
+            [job.apply_link, job.link, job.job_link].find(
+              (link) => typeof link === 'string' && link.startsWith('http'),
+            ) || null
+          const logoCandidates = buildCompanyLogoCandidates({
+            company: companyName,
+            primaryLogo: job.thumbnail || job.company_logo,
+            applyUrls: [applyUrl],
+          })
+
+          return {
+            id: job.job_id || job.id || `indeed-${index}-${companyName}-${job.title || q}`,
+            title: (job.title || 'Software Engineer').trim().slice(0, 180),
+            company: companyName,
+            location: (job.location || effectiveLocation || 'United States').trim().slice(0, 160),
+            description: (job.description || job.snippet || '').trim().slice(0, 4000),
+            posted: (
+              job.posted_at ||
+              job.date ||
+              job.detected_extensions?.posted_at ||
+              'Recently posted'
+            )
+              .trim()
+              .slice(0, 80),
+            scheduleType: (
+              job.job_type ||
+              (Array.isArray(job.job_types) ? job.job_types[0] : '') ||
+              job.detected_extensions?.schedule_type ||
+              ''
+            )
+              .trim()
+              .slice(0, 80),
+            salary:
+              formatIndeedSalary(job.salary) ||
+              (job.detected_extensions?.salary || '').trim().slice(0, 120),
+            source: 'Indeed',
+            logo: logoCandidates[0] ?? null,
+            applyUrl,
+          }
+        })
+      }
+    }
+  } catch (error) {
+    console.warn('SerpApi indeed_jobs lookup failed; falling back to Google Jobs Indeed query', error)
+  }
+
+  try {
+    let fallback = await queryGoogleJobsOnce(apiKey, `${q} Indeed`, location, 'Indeed')
+    if ((!fallback.ok && fallback.status === 400) || (fallback.ok && fallback.jobs.length === 0 && location.trim())) {
+      fallback = await queryGoogleJobsOnce(apiKey, `${q} Indeed`, '', 'Indeed')
+    }
+    return fallback.ok ? fallback.jobs : []
+  } catch {
+    return []
+  }
+}
+
+async function queryRemotiveJobs(baseQuery: string, workStyle?: string): Promise<RawJobForMatching[]> {
+  if (workStyle === 'On-site') return []
+  try {
+    const searchTerm = baseQuery.replace(/\bremote\b/gi, '').trim() || 'software engineer'
+    const response = await fetch(
+      `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(searchTerm)}&limit=10`,
+      {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(7_000),
+      },
+    )
+    if (!response.ok) return []
+    const data = (await response.json()) as { jobs?: RemotiveJob[] }
+    const rows = Array.isArray(data.jobs) ? data.jobs : []
+    return rows.map((job, index): RawJobForMatching => {
+      const companyName = (job.company_name || 'Company not listed').trim().slice(0, 160)
+      const applyUrl = typeof job.url === 'string' && job.url.startsWith('http') ? job.url : null
+      const logoCandidates = buildCompanyLogoCandidates({
+        company: companyName,
+        primaryLogo: job.company_logo,
+        applyUrls: [applyUrl],
+      })
+      return {
+        id: `remotive-${job.id ?? index}`,
+        title: (job.title || 'Software Engineer').trim().slice(0, 180),
+        company: companyName,
+        location: (job.candidate_required_location || 'Remote').trim().slice(0, 160),
+        description: stripHtmlTags(job.description || '').slice(0, 4000),
+        posted: formatRelativeDate(job.publication_date),
+        scheduleType: (job.job_type || 'Full-time').replace(/_/g, ' ').trim().slice(0, 80),
+        salary: (job.salary || '').trim().slice(0, 120),
+        source: 'Remotive',
+        logo: logoCandidates[0] ?? null,
+        applyUrl,
+      }
+    })
+  } catch {
+    return []
+  }
+}
+
+async function queryJSearchJobs(
+  q: string,
+  location: string,
+  workStyle?: string,
+): Promise<RawJobForMatching[]> {
+  const rapidApiKey = process.env.RAPIDAPI_KEY?.trim()
+  if (!rapidApiKey) return []
+  try {
+    const remotePrefix = workStyle === 'Remote' ? '&remote_jobs_only=true' : ''
+    const queryWithLocation = `${q} in ${location.trim() || 'United States'}`
+    const response = await fetch(
+      `https://jsearch.p.rapidapi.com/search?query=${encodeURIComponent(queryWithLocation)}&num_pages=1${remotePrefix}`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'X-RapidAPI-Key': rapidApiKey,
+          'X-RapidAPI-Host': 'jsearch.p.rapidapi.com',
+        },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
+      },
+    )
+    if (!response.ok) return []
+    const payload = (await response.json()) as { data?: JSearchJob[] }
+    const rows = Array.isArray(payload.data) ? payload.data : []
+    return rows.map((job, index): RawJobForMatching => {
+      const companyName = (job.employer_name || 'Company not listed').trim().slice(0, 160)
+      const applyUrl =
+        [job.job_apply_link, job.job_google_link].find(
+          (link) => typeof link === 'string' && link.startsWith('http'),
+        ) || null
+      const logoCandidates = buildCompanyLogoCandidates({
+        company: companyName,
+        primaryLogo: job.employer_logo,
+        applyUrls: [applyUrl],
+      })
+      const locParts = [job.job_city, job.job_state, job.job_country].filter(Boolean)
+      const salaryText =
+        job.job_min_salary && job.job_max_salary
+          ? `$${Math.round(job.job_min_salary).toLocaleString('en-US')} - $${Math.round(job.job_max_salary).toLocaleString('en-US')}${job.job_salary_period ? `/${job.job_salary_period.toLowerCase()}` : ''}`
+          : ''
+      return {
+        id: job.job_id || `jsearch-${index}-${companyName}`,
+        title: (job.job_title || 'Software Engineer').trim().slice(0, 180),
+        company: companyName,
+        location: (
+          locParts.length > 0
+            ? locParts.join(', ')
+            : job.job_is_remote
+              ? 'Remote'
+              : location || 'United States'
+        ).slice(0, 160),
+        description: (job.job_description || '').trim().slice(0, 4000),
+        posted: formatRelativeDate(job.job_posted_at_timestamp),
+        scheduleType: (job.job_employment_type || '').trim().slice(0, 80),
+        salary: salaryText.slice(0, 120),
+        source: normalizeSourceLabel(job.job_publisher, 'JSearch'),
+        logo: logoCandidates[0] ?? null,
+        applyUrl,
+      }
+    })
+  } catch {
+    return []
+  }
+}
+
+function richnessScore(job: RawJobForMatching): number {
+  return (
+    Math.min(2000, job.description.length) +
+    (job.salary ? 400 : 0) +
+    (job.logo ? 250 : 0) +
+    (job.applyUrl ? 150 : 0) +
+    (/linkedin|indeed/i.test(job.source) ? 100 : 0)
+  )
+}
+
+async function fetchLiveJobsForProfile(profile: OnboardingAnswers): Promise<RawJobForMatching[]> {
   const apiKey = process.env.SERPAPI_KEY
   if (!apiKey) {
     throw new Error('Live job matching requires SERPAPI_KEY in server environment variables.')
   }
 
-  const outcomes = await Promise.allSettled(
-    queries.map(async (q) => {
-      let attempt = await querySerpApiOnce(apiKey, q, location)
-      if ((!attempt.ok && attempt.status === 400) || (attempt.ok && attempt.jobs.length === 0 && location.trim())) {
-        attempt = await querySerpApiOnce(apiKey, q, '')
-      }
-      if (!attempt.ok) {
-        throw new Error(`SerpApi returned ${attempt.status} for "${q}".`)
-      }
-      return attempt.jobs
-    }),
-  )
+  const baseQuery = buildSearchQueries(profile)[0]
+  const location = profile.location?.trim() || 'United States'
 
-  const seen = new Set<string>()
-  const jobs: RawJobForMatching[] = []
+  const runGoogleWithFallback = async (query: string, preferredSourceLabel?: string) => {
+    let attempt = await queryGoogleJobsOnce(apiKey, query, location, preferredSourceLabel)
+    if ((!attempt.ok && attempt.status === 400) || (attempt.ok && attempt.jobs.length === 0 && location.trim())) {
+      attempt = await queryGoogleJobsOnce(apiKey, query, '', preferredSourceLabel)
+    }
+    if (!attempt.ok) {
+      throw new Error(`SerpApi returned ${attempt.status} for "${query}".`)
+    }
+    return attempt.jobs
+  }
+
+  const outcomes = await Promise.allSettled([
+    runGoogleWithFallback(baseQuery),
+    runGoogleWithFallback(`${baseQuery} LinkedIn`, 'LinkedIn'),
+    querySerpApiIndeedOnce(apiKey, baseQuery, location, profile.workStyle),
+    queryRemotiveJobs(baseQuery, profile.workStyle),
+    queryJSearchJobs(baseQuery, location, profile.workStyle),
+  ])
+
+  const dedupedByKey = new Map<string, RawJobForMatching>()
+  const seenIds = new Set<string>()
+
   for (const outcome of outcomes) {
     if (outcome.status !== 'fulfilled') continue
     for (const job of outcome.value) {
+      if (seenIds.has(job.id)) continue
+      seenIds.add(job.id)
       const dedupeKey = `${job.title.toLowerCase()}::${job.company.toLowerCase()}`
-      if (seen.has(job.id) || seen.has(dedupeKey)) continue
-      seen.add(job.id)
-      seen.add(dedupeKey)
-      jobs.push(job)
+      const existing = dedupedByKey.get(dedupeKey)
+      if (!existing || richnessScore(job) > richnessScore(existing)) {
+        dedupedByKey.set(dedupeKey, job)
+      }
     }
   }
+
+  const jobs = Array.from(dedupedByKey.values())
 
   if (jobs.length === 0) {
     const rejected = outcomes.find((r): r is PromiseRejectedResult => r.status === 'rejected')
@@ -137,7 +528,7 @@ async function fetchLiveJobsForQueries(queries: string[], location: string): Pro
     }
   }
 
-  return jobs.slice(0, 15)
+  return jobs.slice(0, 24)
 }
 
 async function trackAndReadPriorSightings(jobIds: string[]): Promise<Record<string, number>> {
@@ -154,7 +545,7 @@ async function trackAndReadPriorSightings(jobIds: string[]): Promise<Record<stri
       )`)
 
       await Promise.allSettled(
-        jobIds.slice(0, 15).map(async (jobId) => {
+        jobIds.slice(0, 24).map(async (jobId) => {
           const result = await db.execute(sql`INSERT INTO job_sightings (job_id, seen_count)
             VALUES (${jobId}, 1)
             ON CONFLICT (job_id) DO UPDATE SET
@@ -205,11 +596,15 @@ export async function POST(request: NextRequest) {
       const lastMs = target.lastScrapedAt ? new Date(target.lastScrapedAt).getTime() : 0
       const withinCadence = target.scrapeIntervalHours === 0 || (lastMs > 0 && Date.now() - lastMs < intervalMs)
       if (withinCadence) {
+        const sources = Array.from(
+          new Set(target.cachedJobs.map((j) => normalizeSourceLabel(j.source)).filter(Boolean)),
+        )
         return Response.json(
           {
             roles: target.cachedJobs,
             scrapedAt: target.lastScrapedAt,
             cached: true,
+            sources,
           },
           { headers: { 'Cache-Control': 'no-store' } },
         )
@@ -225,12 +620,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const queries = buildSearchQueries(profile)
-    const location = profile.location?.trim() || 'United States'
-    const rawJobs = await fetchLiveJobsForQueries(queries, location)
+    const rawJobs = await fetchLiveJobsForProfile(profile)
     const priorSightings = await trackAndReadPriorSightings(rawJobs.map((j) => j.id))
     const roles = scoreMatchedRoles(rawJobs, profile, priorSightings)
     const scrapedAt = new Date().toISOString()
+    const sources = Array.from(
+      new Set(roles.map((role) => normalizeSourceLabel(role.source)).filter(Boolean)),
+    )
 
     if (account && profileId) {
       await updateProfileSettings(account.id, profileId, {
@@ -240,7 +636,7 @@ export async function POST(request: NextRequest) {
     }
 
     return Response.json(
-      { roles, scrapedAt, cached: false },
+      { roles, scrapedAt, cached: false, sources },
       { headers: { 'Cache-Control': 'no-store' } },
     )
   } catch (error) {

@@ -496,6 +496,20 @@ export function RoleLedgerView({
       : `AUTO-SCAN EVERY ${activeProfile.scrapeIntervalHours}H`
     : 'LIVE SEARCH SNAPSHOT (CLEARS ON CLOSE)'
 
+  const liveSources = useMemo(() => {
+    const seen = new Set<string>()
+    const list: string[] = []
+    for (const role of roles) {
+      const cleaned = (role.source || '').replace(/^via\s+/i, '').trim()
+      if (!cleaned) continue
+      const key = cleaned.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      list.push(cleaned)
+    }
+    return list.slice(0, 4)
+  }, [roles])
+
   const roleChoices = useMemo(
     () => mergeUniqueOptions(roleOptions, draft?.roles ?? []),
     [draft?.roles],
@@ -645,9 +659,16 @@ export function RoleLedgerView({
             Ranked highest-to-lowest by resume compatibility, missing technical competencies, and requisition freshness before tailoring.
           </p>
         </div>
-        <p className="shrink-0 text-[10px] font-medium uppercase tracking-[0.16em] text-[#6B6358]">
-          SHOWING {visibleRoles.length} OF {roles.length} ROLES
-        </p>
+        <div className="shrink-0 text-left sm:text-right">
+          <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#6B6358]">
+            SHOWING {visibleRoles.length} OF {roles.length} ROLES
+          </p>
+          {liveSources.length > 0 && (
+            <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+              SOURCES: {liveSources.join(' · ')}
+            </p>
+          )}
+        </div>
       </header>
 
       {error && (
@@ -669,7 +690,7 @@ export function RoleLedgerView({
           <LoaderCircle size={20} className="mx-auto animate-spin text-[#8C7245]" />
           <p className="mt-3 font-serif text-xl text-[#181715]">Scanning &amp; auditing live engineering roles…</p>
           <p className="mt-1 text-xs text-[#5C554C]">
-            Fetching live requisitions via SerpApi and ranking per-skill compatibility.
+            Aggregating live requisitions across LinkedIn, Indeed, and Google Jobs…
           </p>
         </div>
       )}
@@ -767,7 +788,7 @@ export function RoleLedgerView({
               {/* Card Footer */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DEC9] bg-[#FAF7F0] px-5 py-3">
                 <span className="max-w-[160px] truncate text-[10px] text-[#6B6358]">
-                  Listed via {role.source}
+                  Listed via {role.source.replace(/^via\s+/i, '')}
                 </span>
 
                 <div className="flex flex-wrap items-center gap-2">
