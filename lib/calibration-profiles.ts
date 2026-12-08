@@ -154,6 +154,7 @@ export async function updateProfileSettings(
     scrapeIntervalHours?: 0 | 24 | 48 | 72
     savedJobIds?: string[]
     label?: string
+    answers?: OnboardingAnswers
     cachedJobs?: CuratedRole[]
     lastScrapedAt?: string
   },
@@ -176,23 +177,27 @@ export async function updateProfileSettings(
       await db.execute(sql`UPDATE calibration_profiles SET label = ${cleanLabel}, updated_at = now() WHERE id = ${profileId} AND user_id = ${userId}`)
     }
   }
+  if (updates.answers !== undefined) {
+    const answersJson = JSON.stringify(updates.answers)
+    await db.execute(sql`UPDATE calibration_profiles SET answers = ${answersJson}::jsonb, updated_at = now() WHERE id = ${profileId} AND user_id = ${userId}`)
+  }
   if (updates.cachedJobs !== undefined) {
     const jobsJson = JSON.stringify(updates.cachedJobs)
     const ts = updates.lastScrapedAt || new Date().toISOString()
     await db.execute(sql`UPDATE calibration_profiles SET cached_jobs = ${jobsJson}::jsonb, last_scraped_at = ${ts}::timestamptz WHERE id = ${profileId} AND user_id = ${userId}`)
   }
 
-  // Sync active profile's answers into onboarding_profiles when switching active profile.
-  if (updates.isActive) {
-    const activeRows = await db.execute(sql`SELECT answers FROM calibration_profiles WHERE id = ${profileId} AND user_id = ${userId} LIMIT 1`)
-    const activeAnswers = (activeRows.rows[0] as { answers?: OnboardingAnswers } | undefined)?.answers
-    if (activeAnswers) {
+  // Sync active profile's answers into onboarding_profiles when switching active profile or editing the active profile.
+  if (updates.isActive || updates.answers !== undefined) {
+    const activeRows = await db.execute(sql`SELECT is_active, answers FROM calibration_profiles WHERE id = ${profileId} AND user_id = ${userId} LIMIT 1`)
+    const row = activeRows.rows[0] as { is_active?: boolean; answers?: OnboardingAnswers } | undefined
+    if (row?.answers && (updates.isActive || row.is_active)) {
       await db
         .insert(onboardingProfiles)
-        .values({ userId, answers: activeAnswers })
+        .values({ userId, answers: row.answers })
         .onConflictDoUpdate({
           target: onboardingProfiles.userId,
-          set: { answers: activeAnswers, updatedAt: new Date() },
+          set: { answers: row.answers, updatedAt: new Date() },
         })
     }
   }

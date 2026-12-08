@@ -77,6 +77,9 @@ export async function PATCH(request: NextRequest) {
       updates.scrapeIntervalHours = Number(obj.scrapeIntervalHours) as 0 | 24 | 48 | 72
     }
     if (typeof obj.label === 'string') updates.label = obj.label
+    if (obj.answers && typeof obj.answers === 'object') {
+      updates.answers = obj.answers as OnboardingAnswers
+    }
 
     if (typeof obj.toggleSavedJobId === 'string' && obj.toggleSavedJobId.trim()) {
       const currentProfiles = await listUserProfiles(account.id)

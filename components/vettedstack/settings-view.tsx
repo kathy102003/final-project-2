@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -9,10 +9,14 @@ import {
   Check,
   Clipboard,
   FileText,
+  FileUp,
   Link2Off,
+  LoaderCircle,
   LockKeyhole,
   LogOut,
+  Plus,
   Printer,
+  Save,
   Trash2,
   UserRound,
   X,
@@ -21,9 +25,73 @@ import { deleteAccount } from '@/app/actions/account'
 import { logoutAccount } from '@/app/actions/auth'
 import type { AccountSettingsData } from '@/lib/account-settings'
 import { extractGitHubHandle } from '@/lib/github-handle'
+import type { OnboardingAnswers } from '@/lib/onboarding-types'
 import type { SavedCalibrationProfile } from '@/lib/role-ledger'
+import { dislikeOptions, roleOptions, techOptions } from '@/lib/vettedstack-data'
 
 type Account = { id: string; name: string; email: string }
+
+const workStyleOptions = ['Remote', 'Hybrid', 'On-site']
+const companySizeOptions = ['Startup', 'Mid-size', 'Enterprise']
+const employmentTypeOptions = ['Full-time', 'Internship', 'Part-time']
+
+type ParsedResumeResponse = {
+  parsed?: {
+    resumeFilename: string
+    fullName: string
+    email: string
+    phone: string
+    location: string
+    education: string
+    githubUsername: string
+    roles: string[]
+    loves: string[]
+    experienceSummary: string
+    projects: string[]
+    resumeText: string
+  }
+  error?: string
+}
+
+function mergeUniqueOptions(defaults: string[], current: string[]) {
+  const seen = new Set<string>()
+  const merged: string[] = []
+  for (const item of [...defaults, ...current]) {
+    const trimmed = item.trim()
+    if (!trimmed) continue
+    const key = trimmed.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    merged.push(trimmed)
+  }
+  return merged
+}
+
+function buildDraftFromAnswers(answers: OnboardingAnswers): OnboardingAnswers {
+  return {
+    resumeFilename: answers.resumeFilename ?? '',
+    githubUsername: answers.githubUsername ?? '',
+    roles: Array.isArray(answers.roles) ? [...answers.roles] : [],
+    loves: Array.isArray(answers.loves) ? [...answers.loves] : [],
+    dislikes: Array.isArray(answers.dislikes) ? [...answers.dislikes] : [],
+    workStyle: answers.workStyle || 'Remote',
+    companySize: answers.companySize || 'Mid-size',
+    profileMode: answers.profileMode ?? 'manual',
+    fullName: answers.fullName ?? '',
+    email: answers.email ?? '',
+    phone: answers.phone ?? '',
+    location: answers.location ?? '',
+    education: answers.education ?? '',
+    employmentTypes:
+      Array.isArray(answers.employmentTypes) && answers.employmentTypes.length > 0
+        ? [...answers.employmentTypes]
+        : ['Full-time'],
+    salaryFloor: typeof answers.salaryFloor === 'number' ? answers.salaryFloor : 70000,
+    resumeText: answers.resumeText ?? '',
+    experienceSummary: answers.experienceSummary ?? '',
+    projects: Array.isArray(answers.projects) ? [...answers.projects] : [],
+  }
+}
 
 export function SettingsView({
   account,
@@ -50,6 +118,64 @@ export function SettingsView({
   const [openProfileIds, setOpenProfileIds] = useState<string[]>([])
   const [activeTab, setActiveTab] = useState<'overview' | string>('overview')
   const [copiedResumeId, setCopiedResumeId] = useState<string | null>(null)
+
+  // Editable draft state for the currently active profile tab
+  const [draftProfile, setDraftProfile] = useState<OnboardingAnswers | null>(null)
+  const [draftLabel, setDraftLabel] = useState('')
+  const [draftInterval, setDraftInterval] = useState<0 | 24 | 48 | 72>(24)
+  const [customRoleInput, setCustomRoleInput] = useState('')
+  const [customSkillInput, setCustomSkillInput] = useState('')
+  const [customDislikeInput, setCustomDislikeInput] = useState('')
+  const [parsingResume, setParsingResume] = useState(false)
+  const [parsedResumeMsg, setParsedResumeMsg] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [profileSaveMsg, setProfileSaveMsg] = useState('')
+  const [profileSaveError, setProfileSaveError] = useState('')
+  const resumeUploadRef = useRef<HTMLInputElement>(null)
+
+  const openTabs = useMemo(
+    () =>
+      openProfileIds
+        .map((id) => profiles.find((p) => p.id === id))
+        .filter((p): p is SavedCalibrationProfile => Boolean(p)),
+    [openProfileIds, profiles],
+  )
+
+  const selectedProfile = useMemo(
+    () =>
+      activeTab !== 'overview' ? (profiles.find((p) => p.id === activeTab) ?? null) : null,
+    [activeTab, profiles],
+  )
+
+  useEffect(() => {
+    if (!selectedProfile) {
+      setDraftProfile(null)
+      return
+    }
+    setDraftProfile(buildDraftFromAnswers(selectedProfile.answers))
+    setDraftLabel(selectedProfile.label)
+    setDraftInterval(selectedProfile.scrapeIntervalHours)
+    setCustomRoleInput('')
+    setCustomSkillInput('')
+    setCustomDislikeInput('')
+    setParsedResumeMsg('')
+    setProfileSaveMsg('')
+    setProfileSaveError('')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProfile?.id])
+
+  const roleChoices = useMemo(
+    () => mergeUniqueOptions(roleOptions, draftProfile?.roles ?? []),
+    [draftProfile?.roles],
+  )
+  const techChoices = useMemo(
+    () => mergeUniqueOptions(techOptions, draftProfile?.loves ?? []),
+    [draftProfile?.loves],
+  )
+  const dislikeChoices = useMemo(
+    () => mergeUniqueOptions(dislikeOptions, draftProfile?.dislikes ?? []),
+    [draftProfile?.dislikes],
+  )
 
   if (!account) {
     return (
@@ -131,6 +257,146 @@ export function SettingsView({
       }
       return remaining
     })
+  }
+
+  function toggleDraftArray(
+    field: 'roles' | 'loves' | 'dislikes' | 'employmentTypes',
+    value: string,
+  ) {
+    setProfileSaveMsg('')
+    setDraftProfile((prev) => {
+      if (!prev) return prev
+      const current = Array.isArray(prev[field]) ? (prev[field] as string[]) : []
+      const exists = current.some((item) => item.toLowerCase() === value.toLowerCase())
+      const next = exists
+        ? current.filter((item) => item.toLowerCase() !== value.toLowerCase())
+        : [...current, value]
+      return { ...prev, [field]: next }
+    })
+  }
+
+  function addCustomDraftItem(
+    field: 'roles' | 'loves' | 'dislikes',
+    rawValue: string,
+    clearInput: () => void,
+  ) {
+    const cleaned = rawValue.trim().replace(/\s+/g, ' ').slice(0, 60)
+    if (!cleaned) {
+      clearInput()
+      return
+    }
+    setProfileSaveMsg('')
+    setDraftProfile((prev) => {
+      if (!prev) return prev
+      const current = Array.isArray(prev[field]) ? prev[field] : []
+      if (current.some((item) => item.toLowerCase() === cleaned.toLowerCase())) {
+        return prev
+      }
+      return { ...prev, [field]: [...current, cleaned] }
+    })
+    clearInput()
+  }
+
+  async function handleProfileResumeUpload(file: File | undefined) {
+    if (!file) return
+    setParsingResume(true)
+    setProfileSaveError('')
+    setProfileSaveMsg('')
+    setParsedResumeMsg('')
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const response = await fetch('/api/parse-resume', {
+        method: 'POST',
+        body: formData,
+      })
+      const payload = (await response.json()) as ParsedResumeResponse
+      if (!response.ok || !payload.parsed) {
+        throw new Error(payload.error || 'Could not parse this resume file.')
+      }
+      const parsed = payload.parsed
+      setDraftProfile((prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          profileMode: 'resume',
+          resumeFilename: parsed.resumeFilename || file.name,
+          fullName: parsed.fullName || prev.fullName,
+          email: parsed.email || prev.email,
+          phone: parsed.phone || prev.phone,
+          location: parsed.location || prev.location,
+          education: parsed.education || prev.education,
+          githubUsername: parsed.githubUsername || prev.githubUsername,
+          roles: parsed.roles.length > 0 ? parsed.roles : prev.roles,
+          loves: parsed.loves.length > 0 ? parsed.loves : prev.loves,
+          resumeText: parsed.resumeText || prev.resumeText,
+          experienceSummary: parsed.experienceSummary || prev.experienceSummary,
+          projects: parsed.projects.length > 0 ? parsed.projects : prev.projects,
+        }
+      })
+      setParsedResumeMsg(
+        `PARSED · ${parsed.loves.length} SKILLS & ${parsed.roles.length} ROLES (CLICK SAVE TO APPLY)`,
+      )
+    } catch (caught) {
+      setProfileSaveError(
+        caught instanceof Error ? caught.message : 'Could not parse this resume file.',
+      )
+    } finally {
+      setParsingResume(false)
+    }
+  }
+
+  async function handleSaveProfileTab() {
+    if (!selectedProfile || !draftProfile) return
+    setSavingProfile(true)
+    setProfileSaveError('')
+    setProfileSaveMsg('')
+
+    const cleanGithub = extractGitHubHandle(draftProfile.githubUsername ?? '')
+    const normalizedDraft: OnboardingAnswers = {
+      ...draftProfile,
+      githubUsername: cleanGithub,
+      salaryFloor:
+        Number.isFinite(Number(draftProfile.salaryFloor)) && Number(draftProfile.salaryFloor) >= 0
+          ? Number(draftProfile.salaryFloor)
+          : 70000,
+      employmentTypes:
+        Array.isArray(draftProfile.employmentTypes) && draftProfile.employmentTypes.length > 0
+          ? draftProfile.employmentTypes
+          : ['Full-time'],
+    }
+
+    try {
+      const response = await fetch('/api/profiles', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profileId: selectedProfile.id,
+          label: draftLabel.trim() || selectedProfile.label,
+          scrapeIntervalHours: draftInterval,
+          answers: normalizedDraft,
+        }),
+      })
+      const payload = (await response.json()) as {
+        profiles?: SavedCalibrationProfile[]
+        error?: string
+      }
+      if (!response.ok || !Array.isArray(payload.profiles)) {
+        throw new Error(payload.error || 'Could not save profile changes.')
+      }
+      setProfiles(payload.profiles)
+      setDraftProfile(buildDraftFromAnswers(normalizedDraft))
+      setParsedResumeMsg('')
+      setProfileSaveMsg('Saved profile changes.')
+      if (!githubHandle && cleanGithub) setGithubHandle(cleanGithub)
+      if (!location && normalizedDraft.location) setLocation(normalizedDraft.location)
+    } catch (caught) {
+      setProfileSaveError(
+        caught instanceof Error ? caught.message : 'Could not save profile changes.',
+      )
+    } finally {
+      setSavingProfile(false)
+    }
   }
 
   async function copyResumeText(profileId: string, text: string) {
@@ -247,13 +513,6 @@ export function SettingsView({
     }
   }
 
-  const openTabs = openProfileIds
-    .map((id) => profiles.find((p) => p.id === id))
-    .filter((p): p is SavedCalibrationProfile => Boolean(p))
-
-  const selectedProfile =
-    activeTab !== 'overview' ? profiles.find((p) => p.id === activeTab) ?? null : null
-
   return (
     <main className="mx-auto max-w-4xl space-y-6 pb-14">
       <header className="print:hidden">
@@ -315,15 +574,14 @@ export function SettingsView({
         </nav>
       )}
 
-      {selectedProfile ? (
+      {selectedProfile && draftProfile ? (
         (() => {
-          const { answers } = selectedProfile
-          const profileGithub = extractGitHubHandle(answers.githubUsername)
+          const cleanGithub = extractGitHubHandle(draftProfile.githubUsername ?? '')
           const hasResume = Boolean(
-            answers.resumeFilename ||
-              answers.resumeText?.trim() ||
-              answers.experienceSummary?.trim() ||
-              (answers.projects && answers.projects.length > 0),
+            draftProfile.resumeFilename ||
+              draftProfile.resumeText?.trim() ||
+              draftProfile.experienceSummary?.trim() ||
+              (draftProfile.projects && draftProfile.projects.length > 0),
           )
           const updatedLabel = selectedProfile.updatedAt
             ? new Date(selectedProfile.updatedAt).toLocaleString([], {
@@ -351,14 +609,11 @@ export function SettingsView({
                   <div className="flex flex-wrap items-center gap-2">
                     <select
                       aria-label={`Auto-scan interval for ${selectedProfile.label}`}
-                      disabled={busyProfileId === selectedProfile.id}
-                      value={selectedProfile.scrapeIntervalHours}
-                      onChange={(e) =>
-                        void updateInterval(
-                          selectedProfile.id,
-                          Number(e.target.value) as 0 | 24 | 48 | 72,
-                        )
-                      }
+                      value={draftInterval}
+                      onChange={(e) => {
+                        setProfileSaveMsg('')
+                        setDraftInterval(Number(e.target.value) as 0 | 24 | 48 | 72)
+                      }}
                       className="border border-[#DCD4C3] bg-[#F6F3EC] px-2.5 py-1.5 text-[10px] uppercase tracking-[0.12em] text-[#181715]"
                     >
                       <option value={24}>24H SCAN</option>
@@ -378,9 +633,23 @@ export function SettingsView({
                       </button>
                     )}
 
+                    <button
+                      type="button"
+                      disabled={savingProfile || parsingResume}
+                      onClick={() => void handleSaveProfileTab()}
+                      className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-4 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
+                    >
+                      {savingProfile ? (
+                        <LoaderCircle size={12} className="animate-spin" />
+                      ) : (
+                        <Save size={12} />
+                      )}
+                      {savingProfile ? 'SAVING…' : 'SAVE PROFILE CHANGES'}
+                    </button>
+
                     <Link
                       href="/"
-                      className="border border-[#181715] bg-[#181715] px-4 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+                      className="border border-[#C8BC9F] bg-[#FCFBF8] px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
                     >
                       OPEN ROLE LEDGER →
                     </Link>
@@ -389,267 +658,653 @@ export function SettingsView({
 
                 <div className="mt-5 flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                    SAVED CALIBRATION PROFILE
+                    EDITABLE CALIBRATION PROFILE
                   </span>
                   {selectedProfile.isActive && (
                     <span className="border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
                       ACTIVE
                     </span>
                   )}
+                  {updatedLabel && (
+                    <span className="text-[11px] text-[#6B6358]">· Last updated {updatedLabel}</span>
+                  )}
                 </div>
-                <h2 className="mt-1.5 font-serif text-3xl text-[#181715]">
-                  {selectedProfile.label}
-                </h2>
-                {updatedLabel && (
-                  <p className="mt-1 text-xs text-[#6B6358]">Last updated {updatedLabel}</p>
+
+                <div className="mt-3">
+                  <label
+                    htmlFor="profile-tab-label"
+                    className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                  >
+                    PROFILE NAME
+                  </label>
+                  <input
+                    id="profile-tab-label"
+                    type="text"
+                    value={draftLabel}
+                    maxLength={80}
+                    onChange={(event) => {
+                      setProfileSaveMsg('')
+                      setDraftLabel(event.target.value)
+                    }}
+                    className="mt-1.5 w-full border border-[#C8BC9F] bg-[#FCFBF8] px-3.5 py-2 font-serif text-2xl text-[#181715] outline-none focus:border-[#181715]"
+                  />
+                </div>
+
+                {profileSaveError && (
+                  <p role="alert" className="mt-4 border border-[#D6BEA0] bg-[#FBF5EC] px-4 py-2.5 text-xs text-[#8B4A2B]">
+                    {profileSaveError}
+                  </p>
+                )}
+                {profileSaveMsg && (
+                  <p role="status" className="mt-4 inline-flex items-center gap-2 border border-[#BFA97E] bg-[#F2EDE3] px-4 py-2 text-xs text-[#181715]">
+                    <Check size={13} className="text-[#8C7245]" /> {profileSaveMsg}
+                  </p>
                 )}
               </section>
 
-              {/* Matching Preferences Card */}
+              {/* Editable Matching Preferences Card */}
               <section className="border border-[#C8BC9F] bg-[#FCFBF8] p-6 sm:p-7">
                 <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
                   MATCHING PREFERENCES
                 </p>
-                <h3 className="mt-1 font-serif text-2xl text-[#181715]">Calibration Criteria</h3>
+                <h3 className="mt-1 font-serif text-2xl text-[#181715]">Edit Calibration Criteria</h3>
 
                 <div className="mt-5 space-y-5 text-xs">
+                  {/* Target Roles */}
                   <div>
                     <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
                       TARGET ROLES
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {answers.roles?.length > 0 ? (
-                        answers.roles.map((role) => (
-                          <span
+                      {roleChoices.map((role) => {
+                        const selected = draftProfile.roles.some(
+                          (r) => r.toLowerCase() === role.toLowerCase(),
+                        )
+                        return (
+                          <button
                             key={role}
-                            className="border border-[#C8BC9F] bg-[#F2EDE3] px-2.5 py-1 text-[11px] text-[#181715]"
+                            type="button"
+                            onClick={() => toggleDraftArray('roles', role)}
+                            className={`border px-2.5 py-1 text-[11px] transition ${
+                              selected
+                                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                                : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245] hover:text-[#181715]'
+                            }`}
                           >
                             {role}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-[#5C554C]">Any software engineering role</span>
-                      )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="mt-2 flex max-w-md gap-2">
+                      <input
+                        type="text"
+                        value={customRoleInput}
+                        onChange={(event) => setCustomRoleInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            addCustomDraftItem('roles', customRoleInput, () => setCustomRoleInput(''))
+                          }
+                        }}
+                        placeholder="Add target role (e.g. Staff Systems)"
+                        className="flex-1 border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-1.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addCustomDraftItem('roles', customRoleInput, () => setCustomRoleInput(''))
+                        }
+                        className="inline-flex items-center gap-1 border border-[#C8BC9F] bg-[#F2EDE3] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#181715] hover:border-[#181715]"
+                      >
+                        <Plus size={11} /> ADD
+                      </button>
                     </div>
                   </div>
 
+                  {/* Technical Skills */}
                   <div>
                     <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
                       TECHNICAL SKILLS USED FOR MATCHING
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {answers.loves?.length > 0 ? (
-                        answers.loves.map((skill) => (
-                          <span
+                      {techChoices.map((skill) => {
+                        const selected = draftProfile.loves.some(
+                          (s) => s.toLowerCase() === skill.toLowerCase(),
+                        )
+                        return (
+                          <button
                             key={skill}
-                            className="border border-[#DCD4C3] bg-[#FCFBF8] px-2.5 py-1 text-[11px] text-[#181715]"
+                            type="button"
+                            onClick={() => toggleDraftArray('loves', skill)}
+                            className={`border px-2.5 py-1 text-[11px] transition ${
+                              selected
+                                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                                : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245] hover:text-[#181715]'
+                            }`}
                           >
                             {skill}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-[#5C554C]">No technical skills listed</span>
-                      )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="mt-2 flex max-w-md gap-2">
+                      <input
+                        type="text"
+                        value={customSkillInput}
+                        onChange={(event) => setCustomSkillInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            addCustomDraftItem('loves', customSkillInput, () => setCustomSkillInput(''))
+                          }
+                        }}
+                        placeholder="Add skill (e.g. Kubernetes, GraphQL)"
+                        className="flex-1 border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-1.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addCustomDraftItem('loves', customSkillInput, () => setCustomSkillInput(''))
+                        }
+                        className="inline-flex items-center gap-1 border border-[#C8BC9F] bg-[#F2EDE3] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#181715] hover:border-[#181715]"
+                      >
+                        <Plus size={11} /> ADD
+                      </button>
                     </div>
                   </div>
 
-                  {answers.dislikes?.length > 0 && (
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8B4A2B]">
-                        HARD EXCLUSIONS
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {answers.dislikes.map((item) => (
-                          <span
+                  {/* Hard Exclusions */}
+                  <div>
+                    <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8B4A2B]">
+                      HARD EXCLUSIONS
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {dislikeChoices.map((item) => {
+                        const selected = draftProfile.dislikes.some(
+                          (d) => d.toLowerCase() === item.toLowerCase(),
+                        )
+                        return (
+                          <button
                             key={item}
-                            className="border border-[#D6BEA0] bg-[#FBF5EC] px-2.5 py-1 text-[11px] text-[#8B4A2B]"
+                            type="button"
+                            onClick={() => toggleDraftArray('dislikes', item)}
+                            className={`border px-2.5 py-1 text-[11px] transition ${
+                              selected
+                                ? 'border-[#8B4A2B] bg-[#8B4A2B] text-[#FCFBF8]'
+                                : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8B4A2B] hover:text-[#8B4A2B]'
+                            }`}
                           >
                             {item}
-                          </span>
-                        ))}
-                      </div>
+                          </button>
+                        )
+                      })}
                     </div>
-                  )}
+                    <div className="mt-2 flex max-w-md gap-2">
+                      <input
+                        type="text"
+                        value={customDislikeInput}
+                        onChange={(event) => setCustomDislikeInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            addCustomDraftItem('dislikes', customDislikeInput, () =>
+                              setCustomDislikeInput(''),
+                            )
+                          }
+                        }}
+                        placeholder="Add exclusion (e.g. Defense, Crypto)"
+                        className="flex-1 border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-1.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addCustomDraftItem('dislikes', customDislikeInput, () =>
+                            setCustomDislikeInput(''),
+                          )
+                        }
+                        className="inline-flex items-center gap-1 border border-[#D6BEA0] bg-[#FBF5EC] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#8B4A2B] hover:border-[#8B4A2B]"
+                      >
+                        <Plus size={11} /> ADD
+                      </button>
+                    </div>
+                  </div>
 
-                  <div className="grid grid-cols-1 gap-4 border-t border-[#E5DEC9] pt-5 sm:grid-cols-2">
+                  {/* Work Arrangement / Company Size / Employment Type */}
+                  <div className="grid grid-cols-1 gap-4 border-t border-[#E5DEC9] pt-5 sm:grid-cols-3">
                     <div>
                       <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
                         WORK ARRANGEMENT
                       </p>
-                      <p className="mt-1 text-sm text-[#181715]">{answers.workStyle || 'Remote'}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {workStyleOptions.map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => {
+                              setProfileSaveMsg('')
+                              setDraftProfile((prev) =>
+                                prev ? { ...prev, workStyle: option } : prev,
+                              )
+                            }}
+                            className={`border px-2.5 py-1 text-[11px] transition ${
+                              draftProfile.workStyle === option
+                                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                                : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245]'
+                            }`}
+                          >
+                            {option}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div>
                       <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
                         COMPANY SIZE
                       </p>
-                      <p className="mt-1 text-sm text-[#181715]">{answers.companySize || 'Mid-size'}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {companySizeOptions.map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => {
+                              setProfileSaveMsg('')
+                              setDraftProfile((prev) =>
+                                prev ? { ...prev, companySize: option } : prev,
+                              )
+                            }}
+                            className={`border px-2.5 py-1 text-[11px] transition ${
+                              draftProfile.companySize === option
+                                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                                : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245]'
+                            }`}
+                          >
+                            {option}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div>
                       <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
                         EMPLOYMENT TYPE
                       </p>
-                      <p className="mt-1 text-sm text-[#181715]">
-                        {answers.employmentTypes?.join(', ') || 'Full-time'}
-                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {employmentTypeOptions.map((option) => {
+                          const selected = (draftProfile.employmentTypes ?? []).includes(option)
+                          return (
+                            <button
+                              key={option}
+                              type="button"
+                              onClick={() => toggleDraftArray('employmentTypes', option)}
+                              className={`border px-2.5 py-1 text-[11px] transition ${
+                                selected
+                                  ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                                  : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245]'
+                              }`}
+                            >
+                              {option}
+                            </button>
+                          )
+                        })}
+                      </div>
                     </div>
+                  </div>
 
+                  {/* Location / Salary / GitHub / Education / Contact */}
+                  <div className="grid grid-cols-1 gap-4 border-t border-[#E5DEC9] pt-5 sm:grid-cols-2">
                     <div>
-                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                        MINIMUM SALARY FLOOR
-                      </p>
-                      <p className="mt-1 text-sm text-[#181715]">
-                        ${Number(answers.salaryFloor ?? 70000).toLocaleString('en-US')} / yr
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                      <label
+                        htmlFor="profile-tab-location"
+                        className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                      >
                         LOCATION
-                      </p>
-                      <p className="mt-1 text-sm text-[#181715]">{answers.location || 'United States'}</p>
+                      </label>
+                      <input
+                        id="profile-tab-location"
+                        type="text"
+                        value={draftProfile.location ?? ''}
+                        onChange={(event) => {
+                          setProfileSaveMsg('')
+                          setDraftProfile((prev) =>
+                            prev ? { ...prev, location: event.target.value } : prev,
+                          )
+                        }}
+                        placeholder="United States"
+                        className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
                     </div>
 
-                    {profileGithub && (
-                      <div>
-                        <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                          GITHUB PROFILE
-                        </p>
-                        <a
-                          href={`https://github.com/${profileGithub}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-1 inline-flex items-center gap-1 text-sm text-[#181715] underline decoration-[#C8BC9F] underline-offset-4 hover:decoration-[#181715]"
+                    <div>
+                      <label
+                        htmlFor="profile-tab-salary"
+                        className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                      >
+                        MINIMUM SALARY FLOOR (USD/YR)
+                      </label>
+                      <input
+                        id="profile-tab-salary"
+                        type="number"
+                        min={0}
+                        step={5000}
+                        value={draftProfile.salaryFloor ?? 70000}
+                        onChange={(event) => {
+                          setProfileSaveMsg('')
+                          setDraftProfile((prev) =>
+                            prev ? { ...prev, salaryFloor: Number(event.target.value) } : prev,
+                          )
+                        }}
+                        className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="profile-tab-github"
+                          className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
                         >
-                          github.com/{profileGithub} <ArrowUpRight size={13} />
-                        </a>
+                          GITHUB HANDLE OR URL
+                        </label>
+                        {cleanGithub && (
+                          <a
+                            href={`https://github.com/${cleanGithub}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 text-[10px] text-[#8C7245] hover:text-[#181715]"
+                          >
+                            github.com/{cleanGithub} <ArrowUpRight size={10} />
+                          </a>
+                        )}
                       </div>
-                    )}
+                      <input
+                        id="profile-tab-github"
+                        type="text"
+                        value={draftProfile.githubUsername ?? ''}
+                        onChange={(event) => {
+                          setProfileSaveMsg('')
+                          setDraftProfile((prev) =>
+                            prev ? { ...prev, githubUsername: event.target.value } : prev,
+                          )
+                        }}
+                        onBlur={() =>
+                          setDraftProfile((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  githubUsername: extractGitHubHandle(prev.githubUsername ?? ''),
+                                }
+                              : prev,
+                          )
+                        }
+                        placeholder="username or https://github.com/username"
+                        className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
 
-                    {answers.education && (
-                      <div className="sm:col-span-2">
-                        <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                          EDUCATION
-                        </p>
-                        <p className="mt-1 text-sm text-[#181715]">{answers.education}</p>
-                      </div>
-                    )}
+                    <div>
+                      <label
+                        htmlFor="profile-tab-education"
+                        className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                      >
+                        EDUCATION
+                      </label>
+                      <input
+                        id="profile-tab-education"
+                        type="text"
+                        value={draftProfile.education ?? ''}
+                        onChange={(event) => {
+                          setProfileSaveMsg('')
+                          setDraftProfile((prev) =>
+                            prev ? { ...prev, education: event.target.value } : prev,
+                          )
+                        }}
+                        placeholder="B.S. Computer Science"
+                        className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
 
-                    {(answers.fullName || answers.email || answers.phone) && (
-                      <div className="border-t border-[#E5DEC9] pt-4 sm:col-span-2">
-                        <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                          CANDIDATE CONTACT DETAILS
-                        </p>
-                        <div className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1 text-sm text-[#181715]">
-                          {answers.fullName && <span>{answers.fullName}</span>}
-                          {answers.email && <span className="text-[#5C554C]">{answers.email}</span>}
-                          {answers.phone && <span className="text-[#5C554C]">{answers.phone}</span>}
-                        </div>
+                    <div className="grid grid-cols-1 gap-3 border-t border-[#E5DEC9] pt-4 sm:col-span-2 sm:grid-cols-3">
+                      <div>
+                        <label
+                          htmlFor="profile-tab-fullname"
+                          className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                        >
+                          FULL NAME
+                        </label>
+                        <input
+                          id="profile-tab-fullname"
+                          type="text"
+                          value={draftProfile.fullName ?? ''}
+                          onChange={(event) => {
+                            setProfileSaveMsg('')
+                            setDraftProfile((prev) =>
+                              prev ? { ...prev, fullName: event.target.value } : prev,
+                            )
+                          }}
+                          placeholder="Full name"
+                          className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                        />
                       </div>
-                    )}
+
+                      <div>
+                        <label
+                          htmlFor="profile-tab-email"
+                          className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                        >
+                          CONTACT EMAIL
+                        </label>
+                        <input
+                          id="profile-tab-email"
+                          type="email"
+                          value={draftProfile.email ?? ''}
+                          onChange={(event) => {
+                            setProfileSaveMsg('')
+                            setDraftProfile((prev) =>
+                              prev ? { ...prev, email: event.target.value } : prev,
+                            )
+                          }}
+                          placeholder="you@example.com"
+                          className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="profile-tab-phone"
+                          className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                        >
+                          PHONE
+                        </label>
+                        <input
+                          id="profile-tab-phone"
+                          type="tel"
+                          value={draftProfile.phone ?? ''}
+                          onChange={(event) => {
+                            setProfileSaveMsg('')
+                            setDraftProfile((prev) =>
+                              prev ? { ...prev, phone: event.target.value } : prev,
+                            )
+                          }}
+                          placeholder="Phone number"
+                          className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </section>
 
-              {/* Source Resume Card */}
+              {/* Editable Source Resume Card */}
               <section className="border border-[#C8BC9F] bg-[#FCFBF8] p-6 sm:p-7">
-                {hasResume ? (
-                  <div className="space-y-5">
-                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5DEC9] pb-4">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                            SOURCE RESUME
-                          </span>
-                          <span className="inline-flex items-center gap-1 border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                            <BadgeCheck size={10} /> RETRIEVED FROM RESUME
-                          </span>
-                        </div>
-                        <h3 className="mt-1.5 flex items-center gap-2 font-serif text-2xl text-[#181715]">
-                          <FileText size={18} className="text-[#8C7245]" />
-                          <span>{answers.resumeFilename || 'Parsed Resume'}</span>
-                        </h3>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 print:hidden">
-                        {answers.resumeText?.trim() && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void copyResumeText(selectedProfile.id, answers.resumeText || '')
-                            }
-                            className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
-                          >
-                            {copiedResumeId === selectedProfile.id ? (
-                              <Check size={12} className="text-[#8C7245]" />
-                            ) : (
-                              <Clipboard size={12} />
-                            )}
-                            {copiedResumeId === selectedProfile.id ? 'COPIED' : 'COPY RESUME TEXT'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => window.print()}
-                          className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
-                        >
-                          <Printer size={12} /> PRINT / SAVE PDF
-                        </button>
-                      </div>
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5DEC9] pb-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                        SOURCE RESUME
+                      </span>
+                      {hasResume && (
+                        <span className="inline-flex items-center gap-1 border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                          <BadgeCheck size={10} /> RETRIEVED FROM RESUME
+                        </span>
+                      )}
                     </div>
-
-                    {answers.experienceSummary && (
-                      <div>
-                        <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
-                          EXPERIENCE SUMMARY
-                        </p>
-                        <p className="mt-1.5 text-xs leading-6 text-[#181715]">
-                          {answers.experienceSummary}
-                        </p>
-                      </div>
-                    )}
-
-                    {answers.projects && answers.projects.length > 0 && (
-                      <div>
-                        <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
-                          EXTRACTED PROJECTS &amp; HIGHLIGHTS
-                        </p>
-                        <ul className="mt-2 space-y-1.5 text-xs leading-6 text-[#181715]">
-                          {answers.projects.map((proj, index) => (
-                            <li key={index} className="flex gap-2">
-                              <span className="text-[#8C7245]">—</span>
-                              <span>{proj}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {answers.resumeText && (
-                      <div>
-                        <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
-                          FULL EXTRACTED RESUME CONTENT
-                        </p>
-                        <div className="mt-2 border border-[#DCD4C3] bg-[#F7F4EC] p-5">
-                          <pre className="whitespace-pre-wrap font-sans text-xs leading-6 text-[#181715]">
-                            {answers.resumeText}
-                          </pre>
-                        </div>
-                      </div>
-                    )}
+                    <h3 className="mt-1.5 flex items-center gap-2 font-serif text-2xl text-[#181715]">
+                      <FileText size={18} className="text-[#8C7245]" />
+                      <span>{draftProfile.resumeFilename || 'No resume file uploaded yet'}</span>
+                    </h3>
                   </div>
-                ) : (
-                  <div className="border border-dashed border-[#DCD4C3] bg-[#F7F4EC] p-6 text-center">
-                    <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-                      MANUAL PROFILE
-                    </p>
-                    <p className="mt-1.5 text-xs text-[#5C554C]">
-                      This profile was configured manually without an uploaded resume file.
-                    </p>
+
+                  <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    <input
+                      ref={resumeUploadRef}
+                      type="file"
+                      accept=".pdf,.docx,.txt,.md"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const selected = event.target.files?.[0]
+                        void handleProfileResumeUpload(selected)
+                        event.target.value = ''
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={parsingResume}
+                      onClick={() => resumeUploadRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:bg-[#181715] hover:text-[#F6F3EC] disabled:opacity-50"
+                    >
+                      {parsingResume ? (
+                        <LoaderCircle size={12} className="animate-spin" />
+                      ) : (
+                        <FileUp size={12} />
+                      )}
+                      {parsingResume
+                        ? 'PARSING…'
+                        : hasResume
+                          ? 'UPLOAD / REPLACE RESUME'
+                          : 'UPLOAD RESUME'}
+                    </button>
+
+                    {draftProfile.resumeText?.trim() && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void copyResumeText(selectedProfile.id, draftProfile.resumeText || '')
+                        }
+                        className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                      >
+                        {copiedResumeId === selectedProfile.id ? (
+                          <Check size={12} className="text-[#8C7245]" />
+                        ) : (
+                          <Clipboard size={12} />
+                        )}
+                        {copiedResumeId === selectedProfile.id ? 'COPIED' : 'COPY RESUME TEXT'}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+                    >
+                      <Printer size={12} /> PRINT / SAVE PDF
+                    </button>
                   </div>
+                </div>
+
+                {parsedResumeMsg && (
+                  <p className="mt-4 inline-flex items-center gap-1.5 border border-[#BFA97E] bg-[#F2EDE3] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                    <Check size={11} /> {parsedResumeMsg}
+                  </p>
                 )}
+
+                <div className="mt-5 space-y-5">
+                  <div>
+                    <label
+                      htmlFor="profile-tab-exp-summary"
+                      className="block text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]"
+                    >
+                      EXPERIENCE SUMMARY
+                    </label>
+                    <textarea
+                      id="profile-tab-exp-summary"
+                      rows={3}
+                      value={draftProfile.experienceSummary ?? ''}
+                      onChange={(event) => {
+                        setProfileSaveMsg('')
+                        setDraftProfile((prev) =>
+                          prev ? { ...prev, experienceSummary: event.target.value } : prev,
+                        )
+                      }}
+                      placeholder="Concise summary of your engineering background…"
+                      className="mt-1.5 w-full border border-[#DCD4C3] bg-[#F7F4EC] p-3 text-xs leading-6 text-[#181715] outline-none focus:border-[#181715]"
+                    />
+                  </div>
+
+                  {draftProfile.projects && draftProfile.projects.length > 0 && (
+                    <div>
+                      <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]">
+                        EXTRACTED PROJECTS &amp; HIGHLIGHTS
+                      </p>
+                      <ul className="mt-2 space-y-1.5 text-xs leading-6 text-[#181715]">
+                        {draftProfile.projects.map((proj, index) => (
+                          <li key={index} className="flex gap-2">
+                            <span className="text-[#8C7245]">—</span>
+                            <span>{proj}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="profile-tab-resume-text"
+                      className="block text-[10px] font-medium uppercase tracking-[0.15em] text-[#8C7245]"
+                    >
+                      FULL EXTRACTED RESUME CONTENT
+                    </label>
+                    <textarea
+                      id="profile-tab-resume-text"
+                      rows={10}
+                      value={draftProfile.resumeText ?? ''}
+                      onChange={(event) => {
+                        setProfileSaveMsg('')
+                        setDraftProfile((prev) =>
+                          prev ? { ...prev, resumeText: event.target.value } : prev,
+                        )
+                      }}
+                      placeholder="Upload a .pdf / .docx / .txt resume above or paste plain-text resume notes here…"
+                      className="mt-1.5 w-full border border-[#DCD4C3] bg-[#F7F4EC] p-4 text-xs leading-6 text-[#181715] outline-none focus:border-[#181715]"
+                    />
+                  </div>
+                </div>
               </section>
+
+              {/* Bottom Save & Back Row */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-[#DCD4C3] bg-[#FCFBF8] px-6 py-4 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('overview')}
+                  className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                >
+                  ← BACK TO ACCOUNT
+                </button>
+                <button
+                  type="button"
+                  disabled={savingProfile || parsingResume}
+                  onClick={() => void handleSaveProfileTab()}
+                  className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-6 py-2.5 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
+                >
+                  {savingProfile ? (
+                    <LoaderCircle size={12} className="animate-spin" />
+                  ) : (
+                    <Save size={12} />
+                  )}
+                  {savingProfile ? 'SAVING…' : 'SAVE PROFILE CHANGES'}
+                </button>
+              </div>
             </div>
           )
         })()
@@ -813,7 +1468,7 @@ export function SettingsView({
                           </span>
                         )}
                         <span className="text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                          VIEW PROFILE →
+                          EDIT PROFILE &amp; RESUME →
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-[#5C554C]">
