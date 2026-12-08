@@ -6,6 +6,7 @@ import { useRef, useState } from 'react'
 import { ArrowRight, BadgeCheck, BriefcaseBusiness, Check, Code2, FileUp, Heart, Laptop, LoaderCircle, MapPin, Sparkles, Target, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { saveOnboardingProfile } from '@/app/actions/onboarding'
+import { extractGitHubHandle } from '@/lib/github-handle'
 import { dislikeOptions, roleOptions, techOptions } from '@/lib/vettedstack-data'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
 
@@ -138,7 +139,7 @@ export function OnboardingView({
       phone,
       location,
       education,
-      githubUsername: username,
+      githubUsername: extractGitHubHandle(username),
       roles,
       loves,
       dislikes,
@@ -273,7 +274,7 @@ export function OnboardingView({
             <label className="profile-input-label profile-input-wide">Education<input value={education} onChange={(event) => setEducation(event.target.value)} placeholder="School, degree, or area of study" maxLength={240} /></label>
           </fieldset>}
 
-          <div><label className="field-label" htmlFor="github-username">GitHub username <span>OPTIONAL</span></label><div className="input-shell"><Code2 size={15} /><span>github.com/</span><input id="github-username" value={username} onChange={(event) => setUsername(event.target.value.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 39))} placeholder="your-username" autoComplete="off" /></div><p className="field-hint"><BadgeCheck size={13} /> Public repositories only. We never run your code.</p></div>
+          <div><label className="field-label" htmlFor="github-username">GitHub username or URL <span>OPTIONAL</span></label><div className="input-shell"><Code2 size={15} /><span>github.com/</span><input id="github-username" value={username} onChange={(event) => { const raw = event.target.value; if (/github\.com\//i.test(raw)) { const extracted = extractGitHubHandle(raw); setUsername(extracted || raw); } else { setUsername(raw); } }} onBlur={() => setUsername((current) => extractGitHubHandle(current))} placeholder="your-username or https://github.com/your-username" autoComplete="off" /></div><p className="field-hint"><BadgeCheck size={13} /> Public repositories only. Automatically populates GitHub Audit.</p></div>
         </div>}
 
         {step === 1 && <div className="wizard-fields"><fieldset><legend className="field-label">Target roles <span>CHOOSE ANY</span></legend><div className="choice-grid">{[...new Set([...roleOptions, ...roles])].map((role) => <button type="button" key={role} onClick={() => toggle(role, roles, setRoles)} aria-pressed={roles.includes(role)} className={`choice-chip ${roles.includes(role) ? 'choice-chip-active' : ''}`}>{roles.includes(role) && <Check size={13} />}{role}</button>)}</div>{customEntry('Add a custom target role', customRole, setCustomRole, roles, setRoles, 'Add a custom target role…')}</fieldset><fieldset><legend className="field-label">Primary languages, hardware & systems <span>CHOOSE ANY</span></legend><div className="choice-grid">{[...new Set([...techOptions, ...loves])].map((tech) => <button type="button" key={tech} onClick={() => toggle(tech, loves, setLoves)} aria-pressed={loves.includes(tech)} className={`choice-chip ${loves.includes(tech) ? 'choice-chip-active' : ''}`}>{loves.includes(tech) && <Check size={13} />}{tech}</button>)}</div>{customEntry('Add a custom technology', customSkill, setCustomSkill, loves, setLoves, 'Add technology (e.g., FPGA, Go)…')}</fieldset></div>}

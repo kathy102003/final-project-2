@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
+  ArrowUpRight,
   BadgeCheck,
   Check,
   Clipboard,
@@ -16,10 +17,12 @@ import {
   RefreshCw,
   Save,
   Trash2,
+  X,
 } from 'lucide-react'
 import type { SavedApplication, TailoredPacket } from '@/lib/application-studio'
+import { buildCompanyLogoCandidates } from '@/lib/company-logo'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
-import type { CuratedRole } from '@/lib/role-ledger'
+import { sanitizeJobTitle, type CuratedRole } from '@/lib/role-ledger'
 
 type TailorTarget = {
   job: CuratedRole
@@ -32,6 +35,52 @@ function EvidenceBadge({ source }: { source: 'Resume' | 'Profile' | 'GitHub' }) 
     <span className="evidence-badge">
       <BadgeCheck size={11} /> Verified via {source}
     </span>
+  )
+}
+
+function CompanyLogoBadge({ company, applyUrl }: { company: string; applyUrl?: string | null }) {
+  const candidates = useMemo(
+    () => buildCompanyLogoCandidates({ company, applyUrls: [applyUrl] }),
+    [company, applyUrl],
+  )
+  const [candidateIndex, setCandidateIndex] = useState(0)
+
+  useEffect(() => {
+    setCandidateIndex(0)
+  }, [company, applyUrl])
+
+  const src = candidateIndex < candidates.length ? candidates[candidateIndex] : null
+  const initial = (company || 'C').trim().slice(0, 1).toUpperCase()
+
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt={`${company} logo`}
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        onError={() => setCandidateIndex((idx) => idx + 1)}
+        onLoad={(event) => {
+          if (
+            src.includes('google.com/s2/favicons') &&
+            event.currentTarget.naturalWidth <= 16 &&
+            event.currentTarget.naturalHeight <= 16
+          ) {
+            setCandidateIndex((idx) => idx + 1)
+          }
+        }}
+        className="size-10 shrink-0 border border-[#DCD4C3] bg-white object-contain p-1"
+      />
+    )
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="grid size-10 shrink-0 place-items-center border border-[#C8BC9F] bg-[#F2EDE3] font-serif text-base text-[#181715]"
+    >
+      {initial}
+    </div>
   )
 }
 
@@ -50,7 +99,7 @@ export function ApplyView({
       const match = initialApplications.find((app) => app.jobId === initialJobId || app.id === initialJobId)
       if (match) return match.id
     }
-    return initialApplications[0]?.id ?? null
+    return null
   })
   const [tailorTarget, setTailorTarget] = useState<TailorTarget | null>(null)
   const [generating, setGenerating] = useState(false)
@@ -59,9 +108,9 @@ export function ApplyView({
   const [copied, setCopied] = useState<string | null>(null)
   const [copyError, setCopyError] = useState('')
   const [savingEdits, setSavingEdits] = useState(false)
-  const [saveNotice, setSaveNotice] = useState('')
+  const [gridNotice, setGridNotice] = useState('')
 
-  const active = applications.find((app) => app.id === activeId) ?? applications[0] ?? null
+  const active = activeId ? (applications.find((app) => app.id === activeId) ?? null) : null
 
   async function generateForTarget(target: TailorTarget, regenerate = false) {
     setGenerating(true)
@@ -128,7 +177,7 @@ export function ApplyView({
 
   function updateActivePacket(updater: (packet: TailoredPacket) => TailoredPacket) {
     if (!active) return
-    setSaveNotice('')
+    setGridNotice('')
     setApplications((current) =>
       current.map((app) =>
         app.id === active.id ? { ...app, packet: updater(app.packet) } : app,
@@ -139,7 +188,9 @@ export function ApplyView({
   async function handleSaveEdits() {
     if (!active || !isSignedIn) return
     setSavingEdits(true)
-    setSaveNotice('')
+    setGenerateError('')
+    const savedTitle = sanitizeJobTitle(active.jobTitle, active.company)
+    const savedCompany = active.company
     try {
       const response = await fetch('/api/applications', {
         method: 'PATCH',
@@ -149,8 +200,8 @@ export function ApplyView({
       const payload = (await response.json()) as { applications?: SavedApplication[]; error?: string }
       if (!response.ok) throw new Error(payload.error || 'Could not save edits.')
       if (Array.isArray(payload.applications)) setApplications(payload.applications)
-      setSaveNotice('Saved')
-      window.setTimeout(() => setSaveNotice(''), 2200)
+      setGridNotice(`Saved ${savedTitle} at ${savedCompany} to Saved Applications.`)
+      setActiveId(null)
     } catch (caught) {
       setGenerateError(caught instanceof Error ? caught.message : 'Could not save edits.')
     } finally {
@@ -168,7 +219,7 @@ export function ApplyView({
       if (response.ok && Array.isArray(payload.applications)) {
         setApplications(payload.applications)
         if (activeId === id) {
-          setActiveId(payload.applications[0]?.id ?? null)
+          setActiveId(null)
         }
       }
     } catch {
@@ -252,6 +303,165 @@ export function ApplyView({
       )
     }
 
+    if (applications.length > 0) {
+      return (
+        <main className="mx-auto max-w-6xl space-y-6 pb-14">
+          <header className="flex flex-col justify-between gap-4 border-b border-[#DCD4C3] pb-5 sm:flex-row sm:items-end">
+            <div>
+              <p className="eyebrow">SECTION IV · APPLICATION STUDIO</p>
+              <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">
+                Saved Tailored Applications
+              </h1>
+              <p className="mt-1.5 text-xs leading-6 text-[#5C554C]">
+                Select any saved role below to inspect, edit, or export its tailored resume, cover letter, and screening answers.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
+              <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#6B6358]">
+                SHOWING {applications.length} SAVED ROLE{applications.length === 1 ? '' : 'S'}
+              </span>
+              <Link
+                href="/"
+                className="border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+              >
+                OPEN ROLE LEDGER →
+              </Link>
+            </div>
+          </header>
+
+          {gridNotice && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 border border-[#BFA97E] bg-[#F2EDE3] px-4 py-3 text-xs text-[#181715]"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Check size={14} className="text-[#8C7245]" />
+                {gridNotice}
+              </span>
+              <button
+                type="button"
+                onClick={() => setGridNotice('')}
+                aria-label="Dismiss save notice"
+                className="text-[#6B6358] hover:text-[#181715]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
+          {generateError && (
+            <p role="alert" className="border border-[#D6BEA0] bg-[#FBF5EC] px-4 py-3 text-xs text-[#8B4A2B]">
+              {generateError}
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+            {applications.map((item) => {
+              const cleanTitle = sanitizeJobTitle(item.jobTitle, item.company)
+              const updatedLabel = item.updatedAt
+                ? new Date(item.updatedAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
+                : ''
+              return (
+                <article
+                  key={item.id}
+                  className="flex h-full flex-col border border-[#BFA97E] bg-[#FCFBF8] transition hover:border-[#181715]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveDocument('resume')
+                      setActiveId(item.id)
+                    }}
+                    className="flex flex-1 flex-col p-5 text-left"
+                  >
+                    <div className="flex w-full items-start justify-between gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <CompanyLogoBadge company={item.company} applyUrl={item.applyUrl} />
+                        <div className="min-w-0 flex-1">
+                          <h2 className="line-clamp-2 min-h-[2.75rem] font-serif text-lg leading-snug text-[#181715]">
+                            {cleanTitle}
+                          </h2>
+                          <p className="mt-0.5 truncate text-[11px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                            {item.company}
+                          </p>
+                        </div>
+                      </div>
+                      {item.matchScore !== null && (
+                        <div className="shrink-0 border border-[#BFA97E] bg-[#F7F4EC] px-2.5 py-1 text-right">
+                          <p className="text-[8px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                            MATCH
+                          </p>
+                          <p className="font-serif text-sm text-[#181715]">{item.matchScore}%</p>
+                        </div>
+                      )}
+                    </div>
+
+                    {item.location && (
+                      <p className="mt-3 truncate text-[11px] text-[#6B6358]">
+                        {item.location}
+                        {updatedLabel ? ` · Saved ${updatedLabel}` : ''}
+                      </p>
+                    )}
+
+                    <p className="mt-2 line-clamp-2 min-h-[2.5rem] text-xs leading-5 text-[#5C554C]">
+                      {item.packet.summary || item.packet.coverLetterParagraphs[0] || item.packet.headline}
+                    </p>
+
+                    <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3.5">
+                      <span className="border border-[#C8BC9F] bg-[#F2EDE3] px-2 py-0.5 text-[10px] text-[#181715]">
+                        Tailored Resume
+                      </span>
+                      <span className="border border-[#C8BC9F] bg-[#F2EDE3] px-2 py-0.5 text-[10px] text-[#181715]">
+                        Cover Letter ({item.packet.coverLetterParagraphs.length}p)
+                      </span>
+                      <span className="border border-[#DCD4C3] bg-[#FCFBF8] px-2 py-0.5 text-[10px] text-[#5C554C]">
+                        {item.packet.screeningAnswers.length} Screening Answers
+                      </span>
+                    </div>
+                  </button>
+
+                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#E5DEC9] bg-[#FAF7F0] px-5 py-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveDocument('resume')
+                        setActiveId(item.id)
+                      }}
+                      className="border border-[#181715] bg-[#181715] px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
+                    >
+                      OPEN RESUME &amp; COVER LETTER →
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      {item.applyUrl && (
+                        <a
+                          href={item.applyUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Open job posting for ${cleanTitle}`}
+                          className="border border-[#DCD4C3] bg-[#FCFBF8] p-1.5 text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+                        >
+                          <ArrowUpRight size={13} />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(item.id)}
+                        aria-label={`Delete saved application for ${cleanTitle}`}
+                        className="border border-[#D6BEA0] bg-[#FBF5EC] p-1.5 text-[#8B4A2B] hover:border-[#8B4A2B]"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </main>
+      )
+    }
+
     return (
       <main className="mx-auto max-w-2xl py-8">
         <section className="border border-[#C8BC9F] bg-[#FCFBF8] p-8 text-center sm:p-12">
@@ -303,56 +513,26 @@ export function ApplyView({
         </div>
       )}
 
-      {/* Saved Applications Switcher (Member Accounts) */}
-      {isSignedIn && applications.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#DCD4C3] pb-4">
-          <span className="mr-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
-            SAVED PACKETS ({applications.length})
-          </span>
-          {applications.map((item) => {
-            const isSelected = item.id === active.id
-            return (
-              <div
-                key={item.id}
-                className={`inline-flex items-center border ${
-                  isSelected ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]' : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#181715]'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveId(item.id)}
-                  className="px-3 py-1.5 text-left text-xs"
-                >
-                  {item.jobTitle} · <span className={isSelected ? 'text-[#D6CBB8]' : 'text-[#8C7245]'}>{item.company}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(item.id)}
-                  aria-label={`Delete saved application for ${item.jobTitle}`}
-                  className={`border-l px-2 py-1.5 transition ${
-                    isSelected
-                      ? 'border-[#3D3933] text-[#D6CBB8] hover:text-white'
-                      : 'border-[#DCD4C3] text-[#8C8275] hover:text-[#8B4A2B]'
-                  }`}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      )}
-
       {/* Header Row */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <Link href="/" className="mb-3 inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245] hover:text-[#181715]">
-            <ArrowLeft size={12} /> Back to role ledger
-          </Link>
+          {isSignedIn && applications.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setActiveId(null)}
+              className="mb-3 inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245] hover:text-[#181715]"
+            >
+              <ArrowLeft size={12} /> Saved applications ({applications.length})
+            </button>
+          ) : (
+            <Link href="/" className="mb-3 inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245] hover:text-[#181715]">
+              <ArrowLeft size={12} /> Back to role ledger
+            </Link>
+          )}
           <div className="eyebrow">SECTION IV · EVIDENCE-LOCKED APPLICATION</div>
           <h1 className="mt-2 font-serif text-4xl text-[#181715]">Application Studio</h1>
           <p className="mt-1.5 text-sm text-[#5C554C]">
-            Tailored for <span className="font-medium text-[#181715]">{active.jobTitle}</span> at {active.company}
+            Tailored for <span className="font-medium text-[#181715]">{sanitizeJobTitle(active.jobTitle, active.company)}</span> at {active.company}
             {active.matchScore !== null ? ` · ${active.matchScore}% match` : ''}
           </p>
         </div>
@@ -377,7 +557,7 @@ export function ApplyView({
               className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715] disabled:opacity-50"
             >
               <Save size={12} />
-              {savingEdits ? 'SAVING' : saveNotice || 'SAVE EDITS'}
+              {savingEdits ? 'SAVING…' : 'SAVE & CLOSE'}
             </button>
           )}
           <button

@@ -2,10 +2,11 @@
 
 import Link from 'next/link'
 import { FormEvent, useState } from 'react'
-import { BadgeCheck, Check, Link2Off, LockKeyhole, LogOut, Trash2, UserRound } from 'lucide-react'
+import { ArrowUpRight, BadgeCheck, Check, Link2Off, LockKeyhole, LogOut, Trash2, UserRound } from 'lucide-react'
 import { deleteAccount } from '@/app/actions/account'
 import { logoutAccount } from '@/app/actions/auth'
 import type { AccountSettingsData } from '@/lib/account-settings'
+import { extractGitHubHandle } from '@/lib/github-handle'
 import type { SavedCalibrationProfile } from '@/lib/role-ledger'
 
 type Account = { id: string; name: string; email: string }
@@ -104,7 +105,12 @@ export function SettingsView({
       const response = await fetch('/api/account-settings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ linkedinUrl, githubHandle, location, headline }),
+        body: JSON.stringify({
+          linkedinUrl,
+          githubHandle: extractGitHubHandle(githubHandle),
+          location,
+          headline,
+        }),
       })
       const payload = (await response.json()) as { settings?: AccountSettingsData; error?: string }
       if (!response.ok || !payload.settings) {
@@ -337,21 +343,31 @@ export function SettingsView({
         ) : (
           <div className="mt-4 divide-y divide-[#E5DEC9] border border-[#DCD4C3]">
             {profiles.map((prof) => (
-              <div key={prof.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
-                <div className="min-w-0 flex-1">
+              <div key={prof.id} className="flex flex-wrap items-center justify-between gap-4 p-4 transition hover:bg-[#F9F6EE]">
+                <a
+                  href={`/settings/profiles/${encodeURIComponent(prof.id)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group min-w-0 flex-1"
+                >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-serif text-xl text-[#181715]">{prof.label}</span>
+                    <span className="font-serif text-xl text-[#181715] underline-offset-4 group-hover:underline">
+                      {prof.label}
+                    </span>
                     {prof.isActive && (
                       <span className="border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
                         ACTIVE
                       </span>
                     )}
+                    <span className="inline-flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245] opacity-80 group-hover:opacity-100">
+                      VIEW PREFERENCES &amp; RESUME <ArrowUpRight size={11} />
+                    </span>
                   </div>
                   <p className="mt-1 text-xs text-[#5C554C]">
                     {prof.answers.resumeFilename ? `Resume: ${prof.answers.resumeFilename} · ` : ''}
                     {prof.answers.roles?.join(', ') || 'No roles'} · {prof.answers.loves?.length ?? 0} skills
                   </p>
-                </div>
+                </a>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <select

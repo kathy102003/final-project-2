@@ -2,7 +2,10 @@ import Link from 'next/link'
 import { LockKeyhole } from 'lucide-react'
 import { AppShell } from '@/components/vettedstack/app-shell'
 import { SprintView } from '@/components/vettedstack/sprint-view'
+import { getAccountSettings } from '@/lib/account-settings'
 import { getAuthSession } from '@/lib/auth-session'
+import { listUserProfiles } from '@/lib/calibration-profiles'
+import { extractGitHubHandle } from '@/lib/github-handle'
 import { getOnboardingProfile } from '@/lib/onboarding-profile'
 
 export default async function AuditPage() {
@@ -118,12 +121,27 @@ export default async function AuditPage() {
     )
   }
 
-  const profile = await getOnboardingProfile()
+  const [profiles, legacyProfile, accountSettings] = await Promise.all([
+    listUserProfiles(account.id),
+    getOnboardingProfile(),
+    getAccountSettings(account.id),
+  ])
+  const activeProfile = profiles.find((p) => p.isActive) ?? profiles[0] ?? null
+  const initialHandle = extractGitHubHandle(
+    activeProfile?.answers.githubUsername ||
+      profiles.find((p) => p.answers.githubUsername)?.answers.githubUsername ||
+      legacyProfile?.githubUsername ||
+      accountSettings.githubHandle ||
+      '',
+  )
+  const initialTargetRole =
+    activeProfile?.answers.roles?.join(', ') || legacyProfile?.roles?.join(', ') || ''
+
   return (
     <AppShell active="/audit">
       <SprintView
-        initialHandle={profile?.githubUsername ?? ''}
-        initialTargetRole={profile?.roles?.join(', ') ?? ''}
+        initialHandle={initialHandle}
+        initialTargetRole={initialTargetRole}
       />
     </AppShell>
   )

@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { buildCompanyLogoCandidates } from '@/lib/company-logo'
+import { extractGitHubHandle } from '@/lib/github-handle'
 import type { OnboardingAnswers } from '@/lib/onboarding-types'
 import { sanitizeJobTitle, type CuratedRole, type SavedCalibrationProfile } from '@/lib/role-ledger'
 import { dislikeOptions, roleOptions, techOptions } from '@/lib/vettedstack-data'
@@ -497,6 +498,7 @@ export function RoleLedgerView({
     setDrawerError('')
     const normalizedDraft: OnboardingAnswers = {
       ...draft,
+      githubUsername: extractGitHubHandle(draft.githubUsername ?? ''),
       salaryFloor:
         Number.isFinite(Number(draft.salaryFloor)) && Number(draft.salaryFloor) >= 0
           ? Number(draft.salaryFloor)
@@ -1398,7 +1400,12 @@ export function RoleLedgerView({
                           prev ? { ...prev, githubUsername: event.target.value } : prev,
                         )
                       }
-                      placeholder="username"
+                      onBlur={() =>
+                        setDraft((prev) =>
+                          prev ? { ...prev, githubUsername: extractGitHubHandle(prev.githubUsername ?? '') } : prev,
+                        )
+                      }
+                      placeholder="username or github.com/username"
                       className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
                     />
                   </div>
