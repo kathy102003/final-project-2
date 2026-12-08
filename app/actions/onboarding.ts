@@ -7,20 +7,57 @@ import type { OnboardingAnswers } from '@/lib/onboarding-types'
 import { getAuthSession } from '@/lib/auth-session'
 import { dislikeOptions, roleOptions, techOptions } from '@/lib/vettedstack-data'
 
-function readOptions(value: unknown, options: string[]) {
+function cleanText(value: unknown, max: number) {
+  if (typeof value !== 'string') return ''
+  return value.replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/\s+/g, ' ').slice(0, max)
+}
+
+function readStringList(value: unknown, maxItems = 30, maxLength = 60) {
   if (!Array.isArray(value)) return []
-  return [...new Set(value.filter((item): item is string => typeof item === 'string' && options.includes(item)))]
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const cleaned = item.replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/\s+/g, ' ').slice(0, maxLength)
+    const key = cleaned.toLowerCase()
+    if (cleaned && !seen.has(key)) { seen.add(key); result.push(cleaned) }
+    if (result.length >= maxItems) break
+  }
+  return result
 }
 
 function parseAnswers(value: unknown): OnboardingAnswers | null {
   if (typeof value !== 'object' || value === null) return null
   const input = value as Record<string, unknown>
-  const resumeFilename = typeof input.resumeFilename === 'string' ? input.resumeFilename.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 255) : ''
-  const githubUsername = typeof input.githubUsername === 'string' ? input.githubUsername.trim().slice(0, 39) : ''
+  const resumeFilename = cleanText(input.resumeFilename, 255)
+  const githubUsername = cleanText(input.githubUsername, 39)
   if (githubUsername && !/^[a-zA-Z0-9-]{1,39}$/.test(githubUsername)) return null
+
   const workStyleOptions = ['Remote', 'Hybrid', 'On-site']
   const companySizeOptions = ['Startup', 'Mid-size', 'Enterprise']
-  return { resumeFilename, githubUsername, roles: readOptions(input.roles, roleOptions), loves: readOptions(input.loves, techOptions), dislikes: readOptions(input.dislikes, dislikeOptions), workStyle: typeof input.workStyle === 'string' && workStyleOptions.includes(input.workStyle) ? input.workStyle : 'Remote', companySize: typeof input.companySize === 'string' && companySizeOptions.includes(input.companySize) ? input.companySize : 'Mid-size' }
+  const employmentOptions = ['Full-time', 'Internship', 'Part-time']
+  const profileMode = input.profileMode === 'manual' || input.profileMode === 'resume' ? input.profileMode : undefined
+  const salaryFloor = typeof input.salaryFloor === 'number' && Number.isFinite(input.salaryFloor)
+    ? Math.min(260000, Math.max(70000, Math.round(input.salaryFloor / 5000) * 5000))
+    : 70000
+
+  return {
+    resumeFilename,
+    githubUsername,
+    roles: readStringList(input.roles),
+    loves: readStringList(input.loves),
+    dislikes: readStringList(input.dislikes),
+    workStyle: typeof input.workStyle === 'string' && workStyleOptions.includes(input.workStyle) ? input.workStyle : 'Remote',
+    companySize: typeof input.companySize === 'string' && companySizeOptions.includes(input.companySize) ? input.companySize : 'Mid-size',
+    profileMode,
+    fullName: cleanText(input.fullName, 120),
+    email: cleanText(input.email, 254),
+    phone: cleanText(input.phone, 40),
+    location: cleanText(input.location, 120),
+    education: cleanText(input.education, 240),
+    employmentTypes: readStringList(input.employmentTypes).filter((item) => employmentOptions.includes(item)),
+    salaryFloor,
+  }
 }
 
 export async function saveOnboardingProfile(input: unknown) {
