@@ -16,6 +16,14 @@ type RepoItem = {
   archived: boolean
 }
 
+type RankedRepo = {
+  fullName: string
+  score: number
+  roleFit: string
+  reason: string
+  topUpgrade: string
+}
+
 type AuditResult = {
   auditId?: string | null
   targetLabel?: string
@@ -41,6 +49,7 @@ type AuditResult = {
       reasoning: string
       roleFit: string
       roadmap: Array<{ title: string; detail: string }>
+      rankedRepositories?: RankedRepo[]
     }
     recommendations: Array<{ title: string; detail: string }>
   }
@@ -118,13 +127,19 @@ export function SprintView({
   const profileUrl = result?.profile?.html_url || result?.targetUrl || ''
   const displayLink = profileUrl.replace(/^https?:\/\//, '')
 
+  const potential = report?.projectPotential ?? null
+  const rankedRepos = potential?.rankedRepositories ?? []
+  const topRepoName = potential?.topRepository || rankedRepos[0]?.fullName || null
+  const repoLookup = new Map((result?.repositories ?? []).map((repo) => [repo.full_name, repo]))
+  const sampledSet = new Set(result?.codeEvidenceRepositories ?? [])
+
   return (
     <main className="mx-auto max-w-6xl pb-12">
       <header className="mb-6">
         <p className="eyebrow">SECTION II · CODE DEPTH VERIFICATION</p>
         <h1 className="mt-2 font-serif text-3xl text-[#181715] sm:text-4xl">GitHub Depth Audit</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-[#5C554C]">
-          Crawl every public repository on a GitHub profile, sample source code for architectural depth, and rank the strongest centerpiece project for your target role.
+          Crawl every public repository on a GitHub profile, sample source code for architectural depth, and rank the strongest centerpiece projects for your target role.
         </p>
       </header>
 
@@ -205,7 +220,7 @@ export function SprintView({
           <FolderGit2 size={22} className="mx-auto text-[#8C7245]" />
           <p className="mt-3 font-serif text-2xl text-[#181715]">Ready to audit a GitHub profile</p>
           <p className="mx-auto mt-1.5 max-w-lg text-xs leading-6 text-[#5C554C]">
-            Enter a GitHub username or profile URL above to crawl all public repositories, evaluate real architectural depth, and identify your strongest project for your target role.
+            Enter a GitHub username or profile URL above to crawl all public repositories, evaluate real architectural depth, and rank your highest-potential projects for your target role.
           </p>
         </div>
       )}
@@ -272,44 +287,153 @@ export function SprintView({
             </div>
           </div>
 
-          {/* Centerpiece Ranking */}
-          {report.projectPotential?.topRepository && (
-            <div className="border-b border-[#E5DEC9] py-7">
-              <div className="border border-[#BFA97E] bg-[#F7F4EC] p-6">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-                      HIGHEST-POTENTIAL PROJECT · {report.projectPotential.roleFit.toUpperCase()}
-                    </p>
-                    <a
-                      href={`https://github.com/${report.projectPotential.topRepository}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1.5 inline-flex items-center gap-1.5 font-serif text-2xl text-[#181715] hover:underline"
-                    >
-                      {report.projectPotential.topRepository} <ArrowUpRight size={16} />
-                    </a>
-                    <p className="mt-2 max-w-3xl text-xs leading-6 text-[#5C554C]">
-                      {report.projectPotential.reasoning}
-                    </p>
-                  </div>
-                  <span className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 font-serif text-lg text-[#181715]">
-                    {report.projectPotential.score} / 100 POTENTIAL
-                  </span>
-                </div>
-
-                {report.projectPotential.roadmap.length > 0 && (
-                  <div className="mt-4 grid gap-3 border-t border-[#DCD4C3] pt-4 md:grid-cols-3">
-                    {report.projectPotential.roadmap.map((step, index) => (
-                      <div key={index} className="border border-[#DCD4C3] bg-[#FCFBF8] p-4">
-                        <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">{step.title}</p>
-                        <p className="mt-1 text-xs leading-5 text-[#5C554C]">{step.detail}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
+          {/* Project Potential Ranking Section */}
+          {(topRepoName || rankedRepos.length > 0) && (
+            <section className="border-b border-[#E5DEC9] py-7">
+              <div className="mb-5">
+                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                  PORTFOLIO PROJECT RANKING · CENTERPIECE POTENTIAL
+                </p>
+                <h3 className="mt-1.5 font-serif text-2xl text-[#181715]">
+                  Highest-Potential Repositories for {result.targetRole || 'Your Target Role'}
+                </h3>
               </div>
-            </div>
+
+              {/* #01 Centerpiece Spotlight Card */}
+              {topRepoName && potential && (
+                <div className="border border-[#BFA97E] bg-[#F7F4EC] p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                          #01 CENTERPIECE CANDIDATE
+                        </span>
+                        <span className="border border-[#C8BC9F] bg-[#FCFBF8] px-2.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#5C554C]">
+                          {potential.roleFit}
+                        </span>
+                      </div>
+                      <a
+                        href={`https://github.com/${topRepoName}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-flex items-center gap-1.5 font-serif text-3xl text-[#181715] hover:underline"
+                      >
+                        {topRepoName} <ArrowUpRight size={17} />
+                      </a>
+                    </div>
+
+                    <div className="border border-[#BFA97E] bg-[#FCFBF8] px-4 py-2.5 text-right">
+                      <p className="text-[9px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                        CENTERPIECE SCORE
+                      </p>
+                      <p className="mt-0.5 font-serif text-xl text-[#181715]">
+                        {potential.score} / 100 POTENTIAL
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 3px hairline score bar */}
+                  <div className="mt-4 h-[3px] w-full bg-[#E6DFD1]">
+                    <div
+                      className="h-full bg-[#181715]"
+                      style={{ width: `${Math.max(4, Math.min(100, potential.score))}%` }}
+                    />
+                  </div>
+
+                  <p className="mt-4 max-w-4xl text-xs leading-6 text-[#4A443C]">
+                    {potential.reasoning}
+                  </p>
+
+                  {potential.roadmap.length > 0 && (
+                    <div className="mt-5 border-t border-[#DCD4C3] pt-4">
+                      <p className="mb-3 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                        CENTERPIECE UPGRADE ROADMAP
+                      </p>
+                      <div className="grid gap-3 md:grid-cols-3">
+                        {potential.roadmap.map((step, index) => (
+                          <div key={index} className="border border-[#DCD4C3] bg-[#FCFBF8] p-4">
+                            <span className="font-serif text-sm text-[#8C7245]">
+                              {String(index + 1).padStart(2, '0')}
+                            </span>
+                            <p className="mt-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#181715]">
+                              {step.title}
+                            </p>
+                            <p className="mt-1 text-xs leading-5 text-[#5C554C]">{step.detail}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Ranked Project Leaderboard */}
+              {rankedRepos.length > 0 && (
+                <div className="mt-5 divide-y divide-[#E5DEC9] border border-[#DCD4C3] bg-[#FCFBF8]">
+                  {rankedRepos.map((item, index) => {
+                    const meta = repoLookup.get(item.fullName)
+                    const isStrong = item.score >= 75
+                    return (
+                      <div key={item.fullName} className="p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="flex min-w-0 items-baseline gap-3">
+                            <span className="font-serif text-xl text-[#8C7245]">
+                              {String(index + 1).padStart(2, '0')}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <a
+                                  href={meta?.html_url || `https://github.com/${item.fullName}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 font-serif text-xl text-[#181715] hover:underline"
+                                >
+                                  {meta?.name || item.fullName} <ArrowUpRight size={13} />
+                                </a>
+                                {sampledSet.has(item.fullName) && (
+                                  <span className="border border-[#C8BC9F] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                                    CODE SAMPLED
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-[11px] text-[#6B6358]">
+                                {item.fullName}
+                                {meta?.language ? ` · ${meta.language}` : ''}
+                                {typeof meta?.stargazers_count === 'number' ? ` · ★ ${meta.stargazers_count}` : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 text-right">
+                            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                              {item.roleFit}
+                            </span>
+                            <span className="font-serif text-xl text-[#181715]">
+                              {item.score} / 100
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 h-[3px] w-full bg-[#E6DFD1]">
+                          <div
+                            className={`h-full ${isStrong ? 'bg-[#181715]' : 'bg-[#8C7245]'}`}
+                            style={{ width: `${Math.max(4, Math.min(100, item.score))}%` }}
+                          />
+                        </div>
+
+                        <p className="mt-3 text-xs leading-6 text-[#4A443C]">{item.reason}</p>
+                        <p className="mt-1.5 text-xs text-[#5C554C]">
+                          <span className="mr-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                            TOP UPGRADE:
+                          </span>
+                          {item.topUpgrade}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
           )}
 
           {/* 3-Column Recommended Upgrades */}
@@ -369,14 +493,21 @@ export function SprintView({
                     className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[#F7F4EC]"
                   >
                     <div className="min-w-0 flex-1">
-                      <a
-                        href={repo.html_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-sm font-medium text-[#181715] hover:underline"
-                      >
-                        {repo.name} <ArrowUpRight size={12} />
-                      </a>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={repo.html_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-sm font-medium text-[#181715] hover:underline"
+                        >
+                          {repo.name} <ArrowUpRight size={12} />
+                        </a>
+                        {topRepoName === repo.full_name && (
+                          <span className="border border-[#BFA97E] bg-[#F2EDE3] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                            #1 POTENTIAL
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 truncate text-xs text-[#5C554C]">
                         {repo.description || repo.language || 'No description'}
                       </p>
