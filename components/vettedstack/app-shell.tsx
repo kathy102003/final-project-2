@@ -1,10 +1,10 @@
 import Link from 'next/link'
-import { ArrowUpRight, BadgeCheck, Layers3, LockKeyhole, LogOut, UserRound } from 'lucide-react'
+import { ArrowUpRight, BadgeCheck, Layers3, LockKeyhole, UserRound } from 'lucide-react'
 import { getAuthSession } from '@/lib/auth-session'
 
 const links = [
   { href: '/', number: '1', label: 'Calibration' },
-  { href: '/sprint', number: '2', label: 'GitHub Audit', accountOnly: true },
+  { href: '/audit', number: '2', label: 'GitHub Audit', accountOnly: true },
   { href: '/jobs', number: '3', label: 'Market Telemetry' },
   { href: '/apply', number: '4', label: 'Application Studio', accountOnly: true },
 ]
