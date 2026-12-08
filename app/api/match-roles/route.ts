@@ -18,6 +18,7 @@ type SerpApiJob = {
   location?: string
   description?: string
   via?: string
+  thumbnail?: string
   detected_extensions?: {
     posted_at?: string
     schedule_type?: string
@@ -80,6 +81,7 @@ async function querySerpApiOnce(apiKey: string, q: string, location: string): Pr
       scheduleType: (job.detected_extensions?.schedule_type || '').trim().slice(0, 80),
       salary: (job.detected_extensions?.salary || '').trim().slice(0, 120),
       source: (job.via || 'Google Jobs via SerpApi').trim().slice(0, 120),
+      logo: typeof job.thumbnail === 'string' && job.thumbnail.startsWith('https') ? job.thumbnail : null,
       applyUrl: applyLink || shareLink || null,
     }
   })

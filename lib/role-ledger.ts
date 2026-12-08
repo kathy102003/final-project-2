@@ -16,6 +16,7 @@ export type CuratedRole = {
   salary: string
   scheduleType: string
   source: string
+  logo?: string | null
   applyUrl: string | null
   aboutCompany: string
   roleMandate: string
@@ -26,6 +27,7 @@ export type CuratedRole = {
   ghostSignals: string[]
   verdictLine: string
   isVerifiedActive: boolean
+  isAboutToExpire?: boolean
 }
 
 export type SavedCalibrationProfile = {
@@ -50,6 +52,7 @@ export type RawJobForMatching = {
   scheduleType: string
   salary: string
   source: string
+  logo?: string | null
   applyUrl: string | null
 }
 
@@ -261,6 +264,7 @@ export function scoreMatchedRoles(
     ]
 
     const isVerifiedActive = ghostProbability < 45
+    const isAboutToExpire = /(\b(1[4-9]|[2-9]\d|\d{3})\+?\s*day|\bmonth)/i.test(job.posted) || ghostProbability >= 45
     const verdictLine = isVerifiedActive
       ? 'Verified active requisition — ready for targeted resume calibration.'
       : 'Elevated ghost-requisition signals — verify on the company’s direct career portal before tailoring.'
@@ -276,6 +280,7 @@ export function scoreMatchedRoles(
       salary: job.salary,
       scheduleType: job.scheduleType,
       source: job.source,
+      logo: job.logo ?? null,
       applyUrl: job.applyUrl,
       aboutCompany,
       roleMandate,
@@ -286,6 +291,7 @@ export function scoreMatchedRoles(
       ghostSignals,
       verdictLine,
       isVerifiedActive,
+      isAboutToExpire,
     }
   })
 
