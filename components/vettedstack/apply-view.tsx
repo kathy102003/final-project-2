@@ -175,6 +175,13 @@ export function ApplyView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  function closeToSavedGrid() {
+    setActiveId(null)
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState(null, '', '/apply')
+    }
+  }
+
   function updateActivePacket(updater: (packet: TailoredPacket) => TailoredPacket) {
     if (!active) return
     setGridNotice('')
@@ -201,7 +208,7 @@ export function ApplyView({
       if (!response.ok) throw new Error(payload.error || 'Could not save edits.')
       if (Array.isArray(payload.applications)) setApplications(payload.applications)
       setGridNotice(`Saved ${savedTitle} at ${savedCompany} to Saved Applications.`)
-      setActiveId(null)
+      closeToSavedGrid()
     } catch (caught) {
       setGenerateError(caught instanceof Error ? caught.message : 'Could not save edits.')
     } finally {
@@ -219,7 +226,7 @@ export function ApplyView({
       if (response.ok && Array.isArray(payload.applications)) {
         setApplications(payload.applications)
         if (activeId === id) {
-          setActiveId(null)
+          closeToSavedGrid()
         }
       }
     } catch {
@@ -519,7 +526,7 @@ export function ApplyView({
           {isSignedIn && applications.length > 0 ? (
             <button
               type="button"
-              onClick={() => setActiveId(null)}
+              onClick={closeToSavedGrid}
               className="mb-3 inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245] hover:text-[#181715]"
             >
               <ArrowLeft size={12} /> Saved applications ({applications.length})
