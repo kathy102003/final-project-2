@@ -541,7 +541,7 @@ export function SprintView({
               onChange={(event) => setProfile(event.target.value)}
               placeholder="github.com/username or username"
               required
-              className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+              className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
             />
           </label>
 
@@ -555,14 +555,14 @@ export function SprintView({
               onChange={(event) => setTargetRole(event.target.value)}
               placeholder="e.g. Backend & Distributed Systems"
               maxLength={120}
-              className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+              className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
             />
           </label>
 
           <button
             type="submit"
             disabled={loading || !profile.trim()}
-            className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-[36px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-4 text-[10px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading && <LoaderCircle size={13} className="animate-spin" />}
             {loading ? 'AUDITING…' : 'RUN PROFILE AUDIT'}
@@ -915,7 +915,7 @@ export function SprintView({
                     onChange={(event) => setBlueprintTargetRole(event.target.value)}
                     placeholder="e.g. Backend Engineer, Full-Stack Developer"
                     required
-                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
                   />
                 </label>
 
@@ -926,7 +926,7 @@ export function SprintView({
                   <select
                     value={experienceLevel}
                     onChange={(event) => setExperienceLevel(event.target.value)}
-                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none focus:border-[#181715]"
+                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
                   >
                     {EXPERIENCE_LEVELS.map((lvl) => (
                       <option key={lvl} value={lvl}>
@@ -944,7 +944,7 @@ export function SprintView({
                     value={blueprintSkills}
                     onChange={(event) => setBlueprintSkills(event.target.value)}
                     placeholder="TypeScript, Next.js, PostgreSQL, Python"
-                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
                   />
                 </label>
 
@@ -956,7 +956,7 @@ export function SprintView({
                     value={focusArea}
                     onChange={(event) => setFocusArea(event.target.value)}
                     placeholder="e.g. Fintech, Developer Tools, AI Agents, Healthcare"
-                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3.5 py-2.5 text-sm text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+                    className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
                   />
                 </label>
               </div>
@@ -968,7 +968,7 @@ export function SprintView({
                 <button
                   type="submit"
                   disabled={generatingBlueprints || !blueprintTargetRole.trim()}
-                  className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:opacity-60"
+                  className="inline-flex h-[36px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-4 text-[10px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:opacity-60"
                 >
                   {generatingBlueprints && <LoaderCircle size={13} className="animate-spin" />}
                   {generatingBlueprints ? 'GENERATING…' : 'GENERATE BLUEPRINTS'}
