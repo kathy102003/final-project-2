@@ -456,7 +456,7 @@ export async function fetchSerpApiTechJobs(
       const response = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
         headers: { Accept: 'application/json' },
         cache: 'no-store',
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(30_000),
       })
       if (!response.ok) {
         throw new Error(`SerpApi returned ${response.status} for "${query}"`)

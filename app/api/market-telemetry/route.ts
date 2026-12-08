@@ -12,6 +12,7 @@ import {
 } from '@/lib/market-telemetry'
 
 export const runtime = 'nodejs'
+export const maxDuration = 60
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 

@@ -9,6 +9,7 @@ import type { OnboardingAnswers } from '@/lib/onboarding-types'
 import { scoreMatchedRoles, type RawJobForMatching } from '@/lib/role-ledger'
 
 export const runtime = 'nodejs'
+export const maxDuration = 60
 
 type SerpApiJob = {
   job_id?: string
@@ -28,21 +29,61 @@ type SerpApiJob = {
 
 function buildSearchQueries(profile: OnboardingAnswers): string[] {
   const roles = Array.isArray(profile.roles) ? profile.roles.filter(Boolean) : []
-  const skills = Array.isArray(profile.loves) ? profile.loves.filter(Boolean).slice(0, 2) : []
+  const skills = Array.isArray(profile.loves) ? profile.loves.filter(Boolean).slice(0, 1) : []
   const remoteFlag = profile.workStyle === 'Remote' ? 'remote ' : ''
-  const skillSuffix = skills.length > 0 ? ` ${skills.join(' ')}` : ''
+  const skillSuffix = skills.length > 0 ? ` ${skills[0]}` : ''
 
   if (roles.length === 0) {
     return [`${remoteFlag}software engineer${skillSuffix}`.trim()]
   }
 
-  return roles.slice(0, 2).map((role) => {
-    const cleanRole = role.trim()
-    const roleTerm = /engineer|developer|architect|scientist|designer/i.test(cleanRole)
-      ? cleanRole
-      : `${cleanRole} engineer`
-    return `${remoteFlag}${roleTerm}${skillSuffix}`.trim().slice(0, 120)
+  const cleanRole = roles[0].trim()
+  const roleTerm = /engineer|developer|architect|scientist|designer/i.test(cleanRole)
+    ? cleanRole
+    : `${cleanRole} engineer`
+  return [`${remoteFlag}${roleTerm}${skillSuffix}`.trim().slice(0, 120)]
+}
+
+async function querySerpApiOnce(apiKey: string, q: string, location: string): Promise<{ ok: boolean; status: number; jobs: RawJobForMatching[] }> {
+  const params = new URLSearchParams({
+    engine: 'google_jobs',
+    q,
+    api_key: apiKey,
   })
+  if (location.trim()) params.set('location', location.trim())
+
+  const response = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(35_000),
+  })
+  if (!response.ok) {
+    return { ok: false, status: response.status, jobs: [] }
+  }
+  const data = (await response.json()) as { jobs_results?: SerpApiJob[] }
+  const rows = Array.isArray(data.jobs_results) ? data.jobs_results : []
+  const jobs = rows.map((job, index): RawJobForMatching => {
+    const applyLink = job.apply_options?.find(
+      (opt) => typeof opt.link === 'string' && opt.link.startsWith('http'),
+    )?.link
+    const shareLink = typeof job.share_link === 'string' && job.share_link.startsWith('http')
+      ? job.share_link
+      : undefined
+
+    return {
+      id: job.job_id || `${job.company_name || 'job'}-${index}-${job.title || q}`,
+      title: (job.title || 'Software Engineer').trim().slice(0, 180),
+      company: (job.company_name || 'Company not listed').trim().slice(0, 160),
+      location: (job.location || location || 'United States').trim().slice(0, 160),
+      description: (job.description || '').trim().slice(0, 4000),
+      posted: (job.detected_extensions?.posted_at || 'Recently posted').trim().slice(0, 80),
+      scheduleType: (job.detected_extensions?.schedule_type || '').trim().slice(0, 80),
+      salary: (job.detected_extensions?.salary || '').trim().slice(0, 120),
+      source: (job.via || 'Google Jobs via SerpApi').trim().slice(0, 120),
+      applyUrl: applyLink || shareLink || null,
+    }
+  })
+  return { ok: true, status: response.status, jobs }
 }
 
 async function fetchLiveJobsForQueries(queries: string[], location: string): Promise<RawJobForMatching[]> {
@@ -53,44 +94,14 @@ async function fetchLiveJobsForQueries(queries: string[], location: string): Pro
 
   const outcomes = await Promise.allSettled(
     queries.map(async (q) => {
-      const params = new URLSearchParams({
-        engine: 'google_jobs',
-        q,
-        api_key: apiKey,
-      })
-      if (location.trim()) params.set('location', location.trim())
-
-      const response = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
-        headers: { Accept: 'application/json' },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(15_000),
-      })
-      if (!response.ok) {
-        throw new Error(`SerpApi returned ${response.status} for "${q}".`)
+      let attempt = await querySerpApiOnce(apiKey, q, location)
+      if ((!attempt.ok && attempt.status === 400) || (attempt.ok && attempt.jobs.length === 0 && location.trim())) {
+        attempt = await querySerpApiOnce(apiKey, q, '')
       }
-      const data = (await response.json()) as { jobs_results?: SerpApiJob[] }
-      const rows = Array.isArray(data.jobs_results) ? data.jobs_results : []
-      return rows.map((job, index): RawJobForMatching => {
-        const applyLink = job.apply_options?.find(
-          (opt) => typeof opt.link === 'string' && opt.link.startsWith('http'),
-        )?.link
-        const shareLink = typeof job.share_link === 'string' && job.share_link.startsWith('http')
-          ? job.share_link
-          : undefined
-
-        return {
-          id: job.job_id || `${job.company_name || 'job'}-${index}-${job.title || q}`,
-          title: (job.title || 'Software Engineer').trim().slice(0, 180),
-          company: (job.company_name || 'Company not listed').trim().slice(0, 160),
-          location: (job.location || location || 'United States').trim().slice(0, 160),
-          description: (job.description || '').trim().slice(0, 4000),
-          posted: (job.detected_extensions?.posted_at || 'Recently posted').trim().slice(0, 80),
-          scheduleType: (job.detected_extensions?.schedule_type || '').trim().slice(0, 80),
-          salary: (job.detected_extensions?.salary || '').trim().slice(0, 120),
-          source: (job.via || 'Google Jobs via SerpApi').trim().slice(0, 120),
-          applyUrl: applyLink || shareLink || null,
-        }
-      })
+      if (!attempt.ok) {
+        throw new Error(`SerpApi returned ${attempt.status} for "${q}".`)
+      }
+      return attempt.jobs
     }),
   )
 
@@ -122,23 +133,32 @@ async function trackAndReadPriorSightings(jobIds: string[]): Promise<Record<stri
   const map: Record<string, number> = {}
   try {
     const db = getDb()
-    await db.execute(sql`CREATE TABLE IF NOT EXISTS job_sightings (
-      job_id text PRIMARY KEY,
-      seen_count integer NOT NULL DEFAULT 0,
-      first_seen_at timestamptz NOT NULL DEFAULT now(),
-      last_seen_at timestamptz NOT NULL DEFAULT now()
-    )`)
+    const work = async () => {
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS job_sightings (
+        job_id text PRIMARY KEY,
+        seen_count integer NOT NULL DEFAULT 0,
+        first_seen_at timestamptz NOT NULL DEFAULT now(),
+        last_seen_at timestamptz NOT NULL DEFAULT now()
+      )`)
 
-    for (const jobId of jobIds.slice(0, 15)) {
-      const result = await db.execute(sql`INSERT INTO job_sightings (job_id, seen_count)
-        VALUES (${jobId}, 1)
-        ON CONFLICT (job_id) DO UPDATE SET
-          seen_count = job_sightings.seen_count + 1,
-          last_seen_at = now()
-        RETURNING seen_count`)
-      const seenCount = Number((result.rows[0] as { seen_count?: number | string } | undefined)?.seen_count ?? 1)
-      map[jobId] = Math.max(0, seenCount - 1)
+      await Promise.allSettled(
+        jobIds.slice(0, 15).map(async (jobId) => {
+          const result = await db.execute(sql`INSERT INTO job_sightings (job_id, seen_count)
+            VALUES (${jobId}, 1)
+            ON CONFLICT (job_id) DO UPDATE SET
+              seen_count = job_sightings.seen_count + 1,
+              last_seen_at = now()
+            RETURNING seen_count`)
+          const seenCount = Number((result.rows[0] as { seen_count?: number | string } | undefined)?.seen_count ?? 1)
+          map[jobId] = Math.max(0, seenCount - 1)
+        }),
+      )
     }
+
+    await Promise.race([
+      work(),
+      new Promise<void>((resolve) => setTimeout(resolve, 4_000)),
+    ])
   } catch (error) {
     console.warn('Could not read/update job_sightings', error)
   }

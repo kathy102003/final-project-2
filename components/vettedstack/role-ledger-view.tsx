@@ -378,9 +378,17 @@ export function RoleLedgerView({
       </header>
 
       {error && (
-        <p role="alert" className="mb-6 border border-[#D6BEA0] bg-[#FBF5EC] px-5 py-4 text-xs text-[#8B4A2B]">
-          {error}
-        </p>
+        <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#D6BEA0] bg-[#FBF5EC] px-5 py-4 text-xs text-[#8B4A2B]">
+          <span>{error}</span>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void runMatchFetch(true)}
+            className="border border-[#8B4A2B] bg-[#FCFBF8] px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#8B4A2B] hover:bg-[#8B4A2B] hover:text-[#FCFBF8] disabled:opacity-50"
+          >
+            RETRY SCAN
+          </button>
+        </div>
       )}
 
       {loading && roles.length === 0 && (
@@ -393,7 +401,7 @@ export function RoleLedgerView({
         </div>
       )}
 
-      {!loading && visibleRoles.length === 0 && (
+      {!loading && !error && visibleRoles.length === 0 && (
         <div className="border border-dashed border-[#C8BC9F] bg-[#FCFBF8] px-6 py-12 text-center">
           <p className="font-serif text-2xl text-[#181715]">No roles match this filter</p>
           <p className="mt-1.5 text-xs text-[#5C554C]">

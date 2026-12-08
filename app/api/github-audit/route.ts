@@ -8,6 +8,7 @@ import { getDb } from '@/lib/db'
 import { onboardingProfiles } from '@/lib/db/schema'
 
 export const runtime = 'nodejs'
+export const maxDuration = 60
 
 const GITHUB_API = 'https://api.github.com'
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions'
