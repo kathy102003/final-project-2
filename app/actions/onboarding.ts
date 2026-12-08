@@ -41,9 +41,9 @@ function parseAnswers(value: unknown): OnboardingAnswers | null {
   const githubUsername = cleanText(input.githubUsername, 39)
   if (githubUsername && !/^[a-zA-Z0-9-]{1,39}$/.test(githubUsername)) return null
 
-  const workStyleOptions = ['Remote', 'Hybrid', 'On-site']
-  const companySizeOptions = ['Startup', 'Mid-size', 'Enterprise']
-  const employmentOptions = ['Full-time', 'Internship', 'Part-time']
+  const workStyleOptions = ['Remote', 'Hybrid', 'On-site', 'Does not matter']
+  const companySizeOptions = ['Startup', 'Mid-size', 'Enterprise', 'Does not matter']
+  const employmentOptions = ['Full-time', 'Internship', 'Part-time', 'Does not matter']
   const profileMode = input.profileMode === 'manual' || input.profileMode === 'resume' ? input.profileMode : undefined
   const salaryFloor = typeof input.salaryFloor === 'number' && Number.isFinite(input.salaryFloor)
     ? Math.min(260000, Math.max(70000, Math.round(input.salaryFloor / 5000) * 5000))

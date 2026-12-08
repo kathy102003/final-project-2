@@ -136,7 +136,7 @@ fieldset .field-label { margin-bottom: 10px; }
 .choice-chip-active { border-color: #181715; background: #181715; color: #f6f3ec; }
 .choice-chip-active:hover { border-color: #2e2b26; background: #2e2b26; color: #f6f3ec; }
 .choice-chip-negative { border-color: #d6bea0; background: #fbf5ec; color: #8b4a2b; }
-.selection-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.selection-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .selection-card { display: flex; min-height: 44px; align-items: center; gap: 8px; border: 1px solid #dcd4c3; border-radius: 0; background: #fcfbf8; padding: 8px 11px; color: #4a443c; font-size: 11px; line-height: 1.25; text-align: left; transition: border-color .16s, background .16s, color .16s; }
 .selection-card:hover { border-color: #8c7245; color: #181715; }
 .selection-card-active { border-color: #181715; background: #181715; color: #f6f3ec; }

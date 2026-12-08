@@ -29,9 +29,9 @@ import { dislikeOptions, roleOptions, techOptions } from '@/lib/vettedstack-data
 
 type Account = { id: string; name: string; email: string }
 
-const workStyleOptions = ['Remote', 'Hybrid', 'On-site']
-const companySizeOptions = ['Startup', 'Mid-size', 'Enterprise']
-const employmentTypeOptions = ['Full-time', 'Internship', 'Part-time']
+const workStyleOptions = ['Remote', 'Hybrid', 'On-site', 'Does not matter']
+const companySizeOptions = ['Startup', 'Mid-size', 'Enterprise', 'Does not matter']
+const employmentTypeOptions = ['Full-time', 'Internship', 'Part-time', 'Does not matter']
 
 type ParsedResumeResponse = {
   parsed?: {
@@ -279,6 +279,17 @@ export function SettingsView({
     setDraftProfile((prev) => {
       if (!prev) return prev
       const current = Array.isArray(prev[field]) ? (prev[field] as string[]) : []
+      if (field === 'employmentTypes') {
+        if (value === 'Does not matter') {
+          return { ...prev, employmentTypes: current.includes('Does not matter') ? [] : ['Does not matter'] }
+        }
+        const withoutAny = current.filter((item) => item.toLowerCase() !== 'does not matter')
+        const exists = withoutAny.some((item) => item.toLowerCase() === value.toLowerCase())
+        const next = exists
+          ? withoutAny.filter((item) => item.toLowerCase() !== value.toLowerCase())
+          : [...withoutAny, value]
+        return { ...prev, employmentTypes: next }
+      }
       const exists = current.some((item) => item.toLowerCase() === value.toLowerCase())
       const next = exists
         ? current.filter((item) => item.toLowerCase() !== value.toLowerCase())

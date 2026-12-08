@@ -303,7 +303,12 @@ export function scoreMatchedRoles(
     const titleLower = job.title.toLowerCase()
     const roleBonus = targetRoles.some((r) => titleLower.includes(r.split(' ')[0])) ? 7 : 0
     const workStyleLower = (profile.workStyle || '').toLowerCase()
-    const workStyleBonus = workStyleLower && `${job.location} ${jobLower}`.includes(workStyleLower) ? 4 : 0
+    const workStyleBonus =
+      workStyleLower &&
+      workStyleLower !== 'does not matter' &&
+      `${job.location} ${jobLower}`.includes(workStyleLower)
+        ? 4
+        : 0
     const dealbreakerPenalty = dislikes.some((d) => jobLower.includes(d.split(' ')[0])) ? 18 : 0
 
     const overallMatch = Math.max(
