@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   ArrowUpRight,
   BadgeCheck,
   Check,
@@ -15,8 +14,6 @@ import {
   LockKeyhole,
   LogOut,
   Plus,
-  Printer,
-  Save,
   Trash2,
   UserRound,
   X,
@@ -632,16 +629,7 @@ export function SettingsView({
             <div className="space-y-6">
               {/* Active Profile Tab Header Card */}
               <section className="border border-[#BFA97E] bg-[#FCFBF8] p-6 sm:p-7">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DEC9] pb-4 print:hidden">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('overview')}
-                    className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-[#8C7245] hover:text-[#181715]"
-                  >
-                    <ArrowLeft size={12} /> BACK TO ACCOUNT
-                  </button>
-
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2 border-b border-[#E5DEC9] pb-4 print:hidden">
                     <select
                       aria-label={`Auto-scan interval for ${selectedProfile.label}`}
                       value={draftInterval}
@@ -674,12 +662,8 @@ export function SettingsView({
                       onClick={() => void handleSaveProfileTab()}
                       className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-4 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
                     >
-                      {savingProfile ? (
-                        <LoaderCircle size={12} className="animate-spin" />
-                      ) : (
-                        <Save size={12} />
-                      )}
-                      {savingProfile ? 'SAVING…' : 'SAVE'}
+                      {savingProfile && <LoaderCircle size={12} className="animate-spin" />}
+                      {savingProfile ? 'SAVING…' : 'SAVE CHANGES'}
                     </button>
 
                     <Link
@@ -688,7 +672,6 @@ export function SettingsView({
                     >
                       ROLE LEDGER →
                     </Link>
-                  </div>
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -1237,14 +1220,6 @@ export function SettingsView({
                         {copiedResumeId === selectedProfile.id ? 'COPIED' : 'COPY'}
                       </button>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#F6F3EC] hover:bg-[#2E2B26]"
-                    >
-                      <Printer size={12} /> PRINT PDF
-                    </button>
                   </div>
                 </div>
 

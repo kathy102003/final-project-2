@@ -8,7 +8,9 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  FileText,
   FileUp,
+  Link2,
   LoaderCircle,
   Plus,
   RefreshCw,
@@ -152,35 +154,17 @@ function CompanyLogo({
 function RoleDossierContent({
   role,
   onTailor,
-  onClose,
+  hideActions = false,
+  singleColumn = false,
 }: {
   role: CuratedRole
   onTailor: () => void
-  onClose?: () => void
+  hideActions?: boolean
+  singleColumn?: boolean
 }) {
   return (
     <div className="space-y-5">
-      {onClose && (
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5DEC9] pb-4">
-          <div className="min-w-0">
-            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
-              COMPATIBILITY DOSSIER · {role.company}
-            </p>
-            <h3 className="mt-1 font-serif text-xl text-[#181715]">
-              {sanitizeJobTitle(role.title, role.company)}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1 border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
-          >
-            CLOSE <X size={12} />
-          </button>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className={`grid grid-cols-1 gap-5 ${singleColumn ? '' : 'xl:grid-cols-2'}`}>
         <div className="space-y-4">
           <div>
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
@@ -256,25 +240,27 @@ function RoleDossierContent({
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DEC9] pt-4">
         <p className="text-[11px] text-[#5C554C]">{role.verdictLine}</p>
-        <div className="flex flex-wrap gap-2.5">
-          {role.applyUrl && (
-            <a
-              href={role.applyUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#181715] transition hover:border-[#181715]"
+        {!hideActions && (
+          <div className="flex flex-wrap gap-2.5">
+            {role.applyUrl && (
+              <a
+                href={role.applyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#181715] transition hover:border-[#181715]"
+              >
+                VIEW POSTING <ArrowUpRight size={12} />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={onTailor}
+              className="border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] transition hover:bg-[#2E2B26]"
             >
-              VIEW POSTING <ArrowUpRight size={12} />
-            </a>
-          )}
-          <button
-            type="button"
-            onClick={onTailor}
-            className="border border-[#181715] bg-[#181715] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] transition hover:bg-[#2E2B26]"
-          >
-            TAILOR RESUME
-          </button>
-        </div>
+              TAILOR RESUME
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -309,7 +295,20 @@ export function RoleLedgerView({
   const [error, setError] = useState('')
   const [filterMode, setFilterMode] = useState<FilterMode>('all')
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
+  const [mobileExpandedId, setMobileExpandedId] = useState<string | null>(null)
   const [busyProfileAction, setBusyProfileAction] = useState(false)
+
+  // Add Custom Job Modal State
+  const [showAddJobModal, setShowAddJobModal] = useState(false)
+  const [addJobTab, setAddJobTab] = useState<'link' | 'text' | 'file'>('link')
+  const [addJobUrl, setAddJobUrl] = useState('')
+  const [addJobTitle, setAddJobTitle] = useState('')
+  const [addJobCompany, setAddJobCompany] = useState('')
+  const [addJobText, setAddJobText] = useState('')
+  const [addJobFile, setAddJobFile] = useState<File | null>(null)
+  const [addingJob, setAddingJob] = useState(false)
+  const [addJobError, setAddJobError] = useState('')
+  const addJobFileRef = useRef<HTMLInputElement>(null)
 
   // Slide-over Resume & Preferences Drawer State
   const [showPrefsSidebar, setShowPrefsSidebar] = useState(false)
@@ -355,7 +354,8 @@ export function RoleLedgerView({
       const nextRoles = Array.isArray(payload.roles) ? payload.roles : []
       setRoles(nextRoles)
       setScrapedAt(payload.scrapedAt ?? new Date().toISOString())
-      setSelectedRoleId(null)
+      setSelectedRoleId(nextRoles[0]?.id ?? null)
+      setMobileExpandedId(null)
 
       if (isSignedIn && activeProfileId) {
         onProfilesUpdated(
@@ -393,7 +393,8 @@ export function RoleLedgerView({
       if (isFresh) {
         setRoles(cached)
         setScrapedAt(activeProfile.lastScrapedAt)
-        setSelectedRoleId(null)
+        setSelectedRoleId(cached[0]?.id ?? null)
+        setMobileExpandedId(null)
         return
       }
     }
@@ -414,8 +415,87 @@ export function RoleLedgerView({
     setDrawerError('')
   }, [showPrefsSidebar, activeAnswers, activeProfile])
 
-  function toggleCardExpanded(roleId: string) {
-    setSelectedRoleId((prev) => (prev === roleId ? null : roleId))
+  function openAddJobModal() {
+    setAddJobError('')
+    setAddJobUrl('')
+    setAddJobTitle('')
+    setAddJobCompany('')
+    setAddJobText('')
+    setAddJobFile(null)
+    setShowAddJobModal(true)
+  }
+
+  async function handleAddCustomJob(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!activeAnswers) return
+    setAddJobError('')
+
+    if (addJobTab === 'link' && !addJobUrl.trim()) {
+      setAddJobError('Paste a job posting URL.')
+      return
+    }
+    if (addJobTab === 'text' && addJobText.trim().length < 20) {
+      setAddJobError('Paste at least 20 characters from the job description.')
+      return
+    }
+    if (addJobTab === 'file' && !addJobFile) {
+      setAddJobError('Select a .pdf, .docx, .txt, or .md file.')
+      return
+    }
+
+    setAddingJob(true)
+    try {
+      let response: Response
+      if (addJobTab === 'file' && addJobFile) {
+        const formData = new FormData()
+        formData.append('file', addJobFile)
+        formData.append('profile', JSON.stringify(activeAnswers))
+        if (activeProfileId) formData.append('profileId', activeProfileId)
+        response = await fetch('/api/analyze-job', {
+          method: 'POST',
+          body: formData,
+        })
+      } else {
+        response = await fetch('/api/analyze-job', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: addJobTab === 'link' ? addJobUrl.trim() : undefined,
+            text: addJobTab === 'text' ? addJobText.trim() : undefined,
+            title: addJobTab === 'text' ? addJobTitle.trim() : undefined,
+            company: addJobTab === 'text' ? addJobCompany.trim() : undefined,
+            profile: activeAnswers,
+            profileId: activeProfileId,
+          }),
+        })
+      }
+
+      const payload = (await response.json()) as { role?: CuratedRole; error?: string }
+      if (!response.ok || !payload.role) {
+        throw new Error(payload.error || 'Could not analyze that job posting.')
+      }
+
+      const addedRole = payload.role
+      const nextRoles = [addedRole, ...roles.filter((r) => r.id !== addedRole.id)]
+      setRoles(nextRoles)
+      if (isSignedIn && activeProfileId) {
+        onProfilesUpdated(
+          profiles.map((p) =>
+            p.id === activeProfileId
+              ? { ...p, cachedJobs: [addedRole, ...p.cachedJobs.filter((j) => j.id !== addedRole.id)] }
+              : p,
+          ),
+        )
+      }
+      setFilterMode('all')
+      setSelectedRoleId(addedRole.id)
+      setMobileExpandedId(addedRole.id)
+      setShowAddJobModal(false)
+    } catch (caught) {
+      setAddJobError(caught instanceof Error ? caught.message : 'Could not analyze that job posting.')
+    } finally {
+      setAddingJob(false)
+    }
   }
 
   function toggleDraftArray(field: 'roles' | 'loves' | 'dislikes' | 'employmentTypes', value: string) {
@@ -647,13 +727,10 @@ export function RoleLedgerView({
     return ranked
   }, [roles, filterMode])
 
-  const roleRows = useMemo(() => {
-    const rows: CuratedRole[][] = []
-    for (let i = 0; i < visibleRoles.length; i += 2) {
-      rows.push(visibleRoles.slice(i, i + 2))
-    }
-    return rows
-  }, [visibleRoles])
+  const activeRole = useMemo(
+    () => visibleRoles.find((role) => role.id === selectedRoleId) ?? visibleRoles[0] ?? null,
+    [visibleRoles, selectedRoleId],
+  )
 
   const profileHeadline = activeProfile
     ? activeProfile.label.toUpperCase()
@@ -754,14 +831,24 @@ export function RoleLedgerView({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowPrefsSidebar(true)}
-          className="inline-flex items-center gap-1.5 border border-[#BFA97E] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#181715] transition hover:border-[#181715]"
-        >
-          <SlidersHorizontal size={12} className="text-[#8C7245]" />
-          RESUME / PREFERENCES
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openAddJobModal}
+            className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-3.5 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] transition hover:bg-[#2E2B26]"
+          >
+            <Plus size={12} /> ADD JOB
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowPrefsSidebar(true)}
+            className="inline-flex items-center gap-1.5 border border-[#BFA97E] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#181715] transition hover:border-[#181715]"
+          >
+            <SlidersHorizontal size={12} className="text-[#8C7245]" />
+            RESUME / PREFERENCES
+          </button>
+        </div>
       </div>
 
       {/* Status Line & 3 Filter Buttons */}
@@ -870,172 +957,383 @@ export function RoleLedgerView({
         </div>
       )}
 
-      {/* Equalized Two-Column Role Intelligence Rows */}
-      <div className="space-y-4">
-        {roleRows.map((row) => {
-          const selectedInRow = row.find((r) => r.id === selectedRoleId) ?? null
-          const rowKey = row.map((r) => r.id).join('::')
+      {/* Indeed-Style Master-Detail Split View */}
+      {visibleRoles.length > 0 && (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(320px,40%)_minmax(0,1fr)]">
+          {/* Left Scrollable Job List */}
+          <div className="space-y-2.5 lg:max-h-[calc(100vh-200px)] lg:overflow-y-auto lg:pr-1">
+            {visibleRoles.map((role) => {
+              const isSelectedDesktop = activeRole?.id === role.id
+              const isMobileExpanded = mobileExpandedId === role.id
+              const expiring = isExpiringRole(role)
+              const cleanTitle = sanitizeJobTitle(role.title, role.company)
 
-          return (
-            <div key={rowKey} className="space-y-4">
-              <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
-                {row.map((role) => {
-                  const isExpanded = selectedRoleId === role.id
-                  const expiring = isExpiringRole(role)
-                  const cleanTitle = sanitizeJobTitle(role.title, role.company)
-
-                  return (
-                    <article
-                      key={role.id}
-                      className={`flex h-full flex-col border bg-[#FCFBF8] transition-colors ${
-                        isExpanded ? 'border-[#181715]' : 'border-[#BFA97E]'
-                      }`}
-                    >
-                      {/* Card Summary */}
-                      <div className="flex flex-1 flex-col p-5">
-                        <div className="flex items-start justify-between gap-3">
-                          <button
-                            type="button"
-                            onClick={() => toggleCardExpanded(role.id)}
-                            className="flex min-w-0 flex-1 items-start gap-3 text-left"
-                          >
-                            <CompanyLogo company={role.company} logo={role.logo} applyUrl={role.applyUrl} />
-
-                            <div className="min-w-0 flex-1">
-                              <h2 className="line-clamp-2 min-h-[2.75rem] font-serif text-lg leading-snug text-[#181715]">
-                                {cleanTitle}
-                              </h2>
-                              <p className="mt-0.5 truncate text-[11px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
-                                {role.company}
-                              </p>
-                            </div>
-                          </button>
-
-                          <div className="shrink-0 border border-[#BFA97E] bg-[#F7F4EC] px-2.5 py-1 text-right">
-                            <p className="text-[8px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
-                              MATCH
-                            </p>
-                            <p className="font-serif text-sm text-[#181715]">{role.overallMatch}%</p>
-                          </div>
-                        </div>
-
-                        {/* Meta strip */}
-                        <p className="mt-3 truncate text-[11px] text-[#6B6358]">
-                          {role.location} · {role.posted}
-                          {role.scheduleType ? ` · ${role.scheduleType}` : ''}
-                          {role.salary ? ` · ${role.salary}` : ''}
-                        </p>
-
-                        {/* Preview snippet */}
-                        <p className="mt-2.5 line-clamp-2 min-h-[2.5rem] text-xs leading-5 text-[#5C554C]">
-                          {role.roleMandate || role.aboutCompany}
-                        </p>
-
-                        {/* Key skills + expiring + ghost risk strip pinned to bottom of summary */}
-                        <div className="mt-auto flex items-center justify-between gap-2 pt-3.5">
-                          <div className="flex min-w-0 flex-wrap gap-1.5">
-                            {role.skillBreakdown.slice(0, 3).map((item) => (
-                              <span
-                                key={item.skill}
-                                className={`max-w-[145px] truncate border px-2 py-0.5 text-[10px] ${
-                                  item.matched
-                                    ? 'border-[#C8BC9F] bg-[#F2EDE3] text-[#181715]'
-                                    : 'border-[#E5DEC9] bg-[#FCFBF8] text-[#6B6358]'
-                                }`}
-                              >
-                                {item.skill} · {item.percent}%
-                              </span>
-                            ))}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {expiring && (
-                              <span className="border border-[#D6BEA0] bg-[#FBF5EC] px-1.5 py-0.5 text-[8px] font-medium uppercase tracking-[0.1em] text-[#8B4A2B]">
-                                EXPIRING
-                              </span>
-                            )}
-                            <span
-                              className={`whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.08em] ${
-                                role.ghostProbability >= 45 ? 'text-[#8B4A2B]' : 'text-[#6B6358]'
-                              }`}
-                            >
-                              {role.ghostProbability}% GHOST
-                            </span>
-                          </div>
+              return (
+                <article
+                  key={role.id}
+                  className={`border transition-colors ${
+                    isSelectedDesktop
+                      ? 'border-[#181715] bg-[#F7F4EC] lg:border-[#181715] lg:bg-[#F7F4EC]'
+                      : 'border-[#DCD4C3] bg-[#FCFBF8] hover:border-[#8C7245]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRoleId(role.id)
+                      setMobileExpandedId((prev) => (prev === role.id ? null : role.id))
+                    }}
+                    className="w-full p-4 text-left"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <CompanyLogo company={role.company} logo={role.logo} applyUrl={role.applyUrl} />
+                        <div className="min-w-0 flex-1">
+                          <h2 className="line-clamp-2 font-serif text-base leading-snug text-[#181715]">
+                            {cleanTitle}
+                          </h2>
+                          <p className="mt-0.5 truncate text-[10px] font-medium uppercase tracking-[0.12em] text-[#8C7245]">
+                            {role.company}
+                          </p>
                         </div>
                       </div>
 
-                      {/* Card Footer */}
-                      <div className="flex items-center justify-between gap-2 border-t border-[#E5DEC9] bg-[#FAF7F0] px-5 py-3">
-                        <span className="max-w-[155px] truncate text-[10px] text-[#6B6358]">
-                          Listed via {role.source.replace(/^via\s+/i, '')}
+                      <div className="shrink-0 border border-[#BFA97E] bg-[#FCFBF8] px-2 py-0.5 text-right">
+                        <p className="text-[7px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                          MATCH
+                        </p>
+                        <p className="font-serif text-xs text-[#181715]">{role.overallMatch}%</p>
+                      </div>
+                    </div>
+
+                    <p className="mt-2.5 truncate text-[11px] text-[#6B6358]">
+                      {role.location} · {role.posted}
+                      {role.salary ? ` · ${role.salary}` : ''}
+                    </p>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#E5DEC9] pt-2 text-[10px]">
+                      <span className="truncate text-[#6B6358]">
+                        {role.source.replace(/^via\s+/i, '')}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {expiring && (
+                          <span className="border border-[#D6BEA0] bg-[#FBF5EC] px-1.5 py-0.5 text-[8px] font-medium uppercase tracking-[0.1em] text-[#8B4A2B]">
+                            EXPIRING
+                          </span>
+                        )}
+                        <span
+                          className={`whitespace-nowrap font-medium uppercase tracking-[0.08em] ${
+                            role.ghostProbability >= 45 ? 'text-[#8B4A2B]' : 'text-[#6B6358]'
+                          }`}
+                        >
+                          {role.ghostProbability}% GHOST
                         </span>
-
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => toggleCardExpanded(role.id)}
-                            aria-expanded={isExpanded}
-                            className={`inline-flex items-center gap-1 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] transition ${
-                              isExpanded
-                                ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
-                                : 'border-[#C8BC9F] bg-[#FCFBF8] text-[#181715] hover:border-[#181715]'
-                            }`}
-                          >
-                            {isExpanded ? (
-                              <>
-                                HIDE FIT <ChevronUp size={12} />
-                              </>
-                            ) : (
-                              <>
-                                ANALYZE FIT <ChevronDown size={12} />
-                              </>
-                            )}
-                          </button>
-
-                          {role.applyUrl && (
-                            <a
-                              href={role.applyUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 px-1.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#5C554C] transition hover:text-[#181715]"
-                            >
-                              VIEW POSTING <ArrowUpRight size={11} />
-                            </a>
-                          )}
-                        </div>
+                        <span className="text-[#5C554C] lg:hidden">
+                          {isMobileExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        </span>
                       </div>
+                    </div>
+                  </button>
 
-                      {/* Mobile-only inline Dossier (keeps 1-column context on small viewports) */}
-                      {isExpanded && (
-                        <div className="border-t border-[#E5DEC9] px-5 pb-5 pt-5 lg:hidden">
-                          <RoleDossierContent
-                            role={role}
-                            onTailor={() => handleTailorResume(role)}
-                          />
-                        </div>
-                      )}
-                    </article>
-                  )
-                })}
+                  {/* Mobile-only inline Dossier */}
+                  {isMobileExpanded && (
+                    <div className="border-t border-[#E5DEC9] px-4 pb-5 pt-4 lg:hidden">
+                      <RoleDossierContent
+                        role={role}
+                        singleColumn
+                        onTailor={() => handleTailorResume(role)}
+                      />
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+
+          {/* Right Sticky Detail Panel (Desktop) */}
+          {activeRole && (
+            <aside className="hidden border border-[#BFA97E] bg-[#FCFBF8] lg:sticky lg:top-[84px] lg:block lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
+              {/* Detail Header */}
+              <div className="border-b border-[#E5DEC9] p-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                    <CompanyLogo
+                      company={activeRole.company}
+                      logo={activeRole.logo}
+                      applyUrl={activeRole.applyUrl}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-serif text-2xl leading-snug text-[#181715]">
+                        {sanitizeJobTitle(activeRole.title, activeRole.company)}
+                      </h2>
+                      <p className="mt-1 text-[11px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                        {activeRole.company}
+                      </p>
+                      <p className="mt-1.5 text-xs text-[#6B6358]">
+                        {activeRole.location} · {activeRole.posted}
+                        {activeRole.scheduleType ? ` · ${activeRole.scheduleType}` : ''}
+                        {activeRole.salary ? ` · ${activeRole.salary}` : ''}
+                        {` · ${activeRole.source.replace(/^via\s+/i, '')}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 border border-[#BFA97E] bg-[#F7F4EC] px-3.5 py-2 text-right">
+                    <p className="text-[8px] font-medium uppercase tracking-[0.16em] text-[#8C7245]">
+                      MATCH
+                    </p>
+                    <p className="font-serif text-xl text-[#181715]">{activeRole.overallMatch}%</p>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleTailorResume(activeRole)}
+                    className="border border-[#181715] bg-[#181715] px-5 py-2.5 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] transition hover:bg-[#2E2B26]"
+                  >
+                    TAILOR RESUME
+                  </button>
+                  {activeRole.applyUrl && (
+                    <a
+                      href={activeRole.applyUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.15em] text-[#181715] transition hover:border-[#181715]"
+                    >
+                      VIEW POSTING <ArrowUpRight size={12} />
+                    </a>
+                  )}
+                </div>
               </div>
 
-              {/* Desktop Full-Width Row Dossier so sibling cards stay equal height & aligned */}
-              {selectedInRow && (
-                <section
-                  aria-label={`Role compatibility dossier for ${selectedInRow.title}`}
-                  className="hidden border border-[#181715] bg-[#FCFBF8] p-6 lg:block"
-                >
-                  <RoleDossierContent
-                    role={selectedInRow}
-                    onTailor={() => handleTailorResume(selectedInRow)}
-                    onClose={() => setSelectedRoleId(null)}
-                  />
-                </section>
-              )}
+              {/* Detail Body */}
+              <div className="p-6">
+                <RoleDossierContent
+                  role={activeRole}
+                  hideActions
+                  onTailor={() => handleTailorResume(activeRole)}
+                />
+              </div>
+            </aside>
+          )}
+        </div>
+      )}
+
+      {/* Add Custom Job Modal */}
+      {showAddJobModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-job-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#181715]/40 p-4 backdrop-blur-[1px]"
+          onClick={() => !addingJob && setShowAddJobModal(false)}
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-lg border border-[#BFA97E] bg-[#FCFBF8] p-6"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[#E5DEC9] pb-4">
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#8C7245]">
+                  CUSTOM ROLE ANALYSIS
+                </p>
+                <h2 id="add-job-modal-title" className="mt-1 font-serif text-2xl text-[#181715]">
+                  Add &amp; Analyze a Job
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={addingJob}
+                onClick={() => setShowAddJobModal(false)}
+                aria-label="Close add job modal"
+                className="border border-[#DCD4C3] p-1.5 text-[#5C554C] hover:border-[#181715] hover:text-[#181715]"
+              >
+                <X size={15} />
+              </button>
             </div>
-          )
-        })}
-      </div>
+
+            <div className="mt-4 flex flex-wrap gap-1.5 border-b border-[#E5DEC9] pb-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddJobError('')
+                  setAddJobTab('link')
+                }}
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] transition ${
+                  addJobTab === 'link'
+                    ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                    : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245]'
+                }`}
+              >
+                <Link2 size={11} /> PASTE LINK
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddJobError('')
+                  setAddJobTab('text')
+                }}
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] transition ${
+                  addJobTab === 'text'
+                    ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                    : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245]'
+                }`}
+              >
+                <FileText size={11} /> PASTE TEXT
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddJobError('')
+                  setAddJobTab('file')
+                }}
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] transition ${
+                  addJobTab === 'file'
+                    ? 'border-[#181715] bg-[#181715] text-[#F6F3EC]'
+                    : 'border-[#DCD4C3] bg-[#FCFBF8] text-[#5C554C] hover:border-[#8C7245]'
+                }`}
+              >
+                <FileUp size={11} /> UPLOAD FILE
+              </button>
+            </div>
+
+            <form onSubmit={(event) => void handleAddCustomJob(event)} className="mt-4 space-y-4 text-xs">
+              {addJobTab === 'link' && (
+                <div>
+                  <label
+                    htmlFor="add-job-url"
+                    className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                  >
+                    JOB POSTING URL
+                  </label>
+                  <input
+                    id="add-job-url"
+                    type="url"
+                    required
+                    value={addJobUrl}
+                    onChange={(event) => setAddJobUrl(event.target.value)}
+                    placeholder="https://boards.greenhouse.io/company/jobs/12345"
+                    className="mt-1.5 w-full border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-2.5 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                  />
+                </div>
+              )}
+
+              {addJobTab === 'text' && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="add-job-title"
+                        className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                      >
+                        ROLE TITLE (OPTIONAL)
+                      </label>
+                      <input
+                        id="add-job-title"
+                        type="text"
+                        value={addJobTitle}
+                        onChange={(event) => setAddJobTitle(event.target.value)}
+                        placeholder="Senior Backend Engineer"
+                        className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="add-job-company"
+                        className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                      >
+                        COMPANY (OPTIONAL)
+                      </label>
+                      <input
+                        id="add-job-company"
+                        type="text"
+                        value={addJobCompany}
+                        onChange={(event) => setAddJobCompany(event.target.value)}
+                        placeholder="Stripe"
+                        className="mt-1 w-full border border-[#DCD4C3] bg-[#FCFBF8] px-3 py-2 text-xs text-[#181715] outline-none focus:border-[#181715]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="add-job-desc"
+                      className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]"
+                    >
+                      JOB DESCRIPTION
+                    </label>
+                    <textarea
+                      id="add-job-desc"
+                      rows={7}
+                      required
+                      value={addJobText}
+                      onChange={(event) => setAddJobText(event.target.value)}
+                      placeholder="Paste the full job description here…"
+                      className="mt-1 w-full border border-[#C8BC9F] bg-[#FCFBF8] p-3 text-xs leading-6 text-[#181715] outline-none focus:border-[#181715]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {addJobTab === 'file' && (
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C7245]">
+                    JOB DESCRIPTION FILE (.PDF, .DOCX, .TXT, .MD)
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border border-dashed border-[#C8BC9F] bg-[#F7F4EC] p-4">
+                    <span className="truncate text-xs text-[#181715]">
+                      {addJobFile ? addJobFile.name : 'No file selected'}
+                    </span>
+                    <input
+                      ref={addJobFileRef}
+                      type="file"
+                      accept=".pdf,.docx,.txt,.md"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null
+                        setAddJobFile(file)
+                        setAddJobError('')
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addJobFileRef.current?.click()}
+                      className="inline-flex shrink-0 items-center gap-1.5 border border-[#181715] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.13em] text-[#181715] hover:bg-[#181715] hover:text-[#F6F3EC]"
+                    >
+                      <FileUp size={11} /> CHOOSE FILE
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {addJobError && (
+                <p role="alert" className="border border-[#D6BEA0] bg-[#FBF5EC] px-3.5 py-2.5 text-xs text-[#8B4A2B]">
+                  {addJobError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2 border-t border-[#E5DEC9] pt-4">
+                <button
+                  type="button"
+                  disabled={addingJob}
+                  onClick={() => setShowAddJobModal(false)}
+                  className="border border-[#C8BC9F] bg-[#FCFBF8] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
+                >
+                  CANCEL
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingJob}
+                  className="inline-flex items-center gap-1.5 border border-[#181715] bg-[#181715] px-5 py-2 text-[10px] font-medium uppercase tracking-[0.15em] text-[#F6F3EC] hover:bg-[#2E2B26] disabled:opacity-50"
+                >
+                  {addingJob && <LoaderCircle size={12} className="animate-spin" />}
+                  {addingJob ? 'ANALYZING…' : 'ANALYZE & SCORE ROLE'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Inline-Editable Slide-Over Preferences Sidebar Drawer */}
       {showPrefsSidebar && draft && (
