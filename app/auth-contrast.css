@@ -1,0 +1,12 @@
+/* Keep registration CTAs consistent with the site's primary obsidian buttons. */
+.vetted-shell a[href="/register"] {
+  border-color: #181715 !important;
+  background-color: #181715 !important;
+  color: #f6f3ec !important;
+}
+
+.vetted-shell a[href="/register"]:hover {
+  border-color: #2e2b26 !important;
+  background-color: #2e2b26 !important;
+  color: #f6f3ec !important;
+}
