@@ -142,6 +142,7 @@ export default async function AuditPage() {
   return (
     <AppShell active="/audit">
       <SprintView
+        key={activeProfile?.id ?? 'none'}
         initialHandle={initialHandle}
         initialTargetRole={initialTargetRole}
         initialSkills={initialSkills}

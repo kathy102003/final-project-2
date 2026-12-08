@@ -105,29 +105,16 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const cacheKey = `personalized:${account.id}`
-    if (!forceRefresh) {
-      const cached = await readCachedSnapshot(cacheKey)
-      if (cached) {
-        return Response.json(cached, { headers: { 'Cache-Control': 'no-store' } })
-      }
-    }
-
-    if (!process.env.SERPAPI_KEY) {
-      return Response.json(
-        { error: 'Live Market Telemetry requires SERPAPI_KEY in server environment variables.' },
-        { status: 503 },
-      )
-    }
-
     let userSkills: string[] = []
     let targetRoles: string[] = []
     let location = 'United States'
+    let activeProfileId = 'default'
 
     if (process.env.DATABASE_URL) {
       try {
         const profiles = await listUserProfiles(account.id)
         const activeProfile = profiles.find((p) => p.isActive) ?? profiles[0] ?? null
+        if (activeProfile) activeProfileId = activeProfile.id
         let answers = activeProfile?.answers ?? null
 
         if (!answers) {
@@ -149,6 +136,21 @@ export async function GET(request: NextRequest) {
       } catch (error) {
         console.warn('Could not load calibration profile for personalized telemetry', error)
       }
+    }
+
+    const cacheKey = `personalized:${account.id}:${activeProfileId}`
+    if (!forceRefresh) {
+      const cached = await readCachedSnapshot(cacheKey)
+      if (cached) {
+        return Response.json(cached, { headers: { 'Cache-Control': 'no-store' } })
+      }
+    }
+
+    if (!process.env.SERPAPI_KEY) {
+      return Response.json(
+        { error: 'Live Market Telemetry requires SERPAPI_KEY in server environment variables.' },
+        { status: 503 },
+      )
     }
 
     const queries = targetRoles.length > 0

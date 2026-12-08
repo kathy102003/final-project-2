@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight,
@@ -112,7 +113,12 @@ export function SettingsView({
   initialSettings?: AccountSettingsData
   savedApplicationsCount?: number
 }) {
+  const router = useRouter()
   const [profiles, setProfiles] = useState<SavedCalibrationProfile[]>(initialProfiles)
+
+  useEffect(() => {
+    setProfiles(initialProfiles)
+  }, [initialProfiles])
   const [linkedinUrl, setLinkedinUrl] = useState(initialSettings.linkedinUrl)
   const [githubHandle, setGithubHandle] = useState(initialSettings.githubHandle)
   const [location, setLocation] = useState(initialSettings.location)
@@ -435,6 +441,7 @@ export function SettingsView({
       setProfileSaveMsg('Saved profile changes.')
       if (!githubHandle && cleanGithub) setGithubHandle(cleanGithub)
       if (!location && normalizedDraft.location) setLocation(normalizedDraft.location)
+      router.refresh()
     } catch (caught) {
       setProfileSaveError(
         caught instanceof Error ? caught.message : 'Could not save profile changes.',
@@ -512,27 +519,6 @@ export function SettingsView({
     }
   }
 
-  async function setActiveProfile(profileId: string) {
-    setBusyProfileId(profileId)
-    setProfileActionError('')
-    try {
-      const response = await fetch('/api/profiles', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profileId, isActive: true }),
-      })
-      const payload = (await response.json()) as { profiles?: SavedCalibrationProfile[]; error?: string }
-      if (!response.ok || !Array.isArray(payload.profiles)) {
-        throw new Error(payload.error || 'Could not activate profile.')
-      }
-      setProfiles(payload.profiles)
-    } catch (caught) {
-      setProfileActionError(caught instanceof Error ? caught.message : 'Could not activate profile.')
-    } finally {
-      setBusyProfileId(null)
-    }
-  }
-
   async function updateInterval(profileId: string, hours: 0 | 24 | 48 | 72) {
     setBusyProfileId(profileId)
     setProfileActionError('')
@@ -567,6 +553,7 @@ export function SettingsView({
       }
       setProfiles(payload.profiles)
       closeProfileTab(profileId)
+      router.refresh()
     } catch (caught) {
       setProfileActionError(caught instanceof Error ? caught.message : 'Could not delete profile.')
     } finally {
@@ -673,17 +660,6 @@ export function SettingsView({
                       <option value={72}>72H SCAN</option>
                       <option value={0}>SCAN OFF</option>
                     </select>
-
-                    {!selectedProfile.isActive && (
-                      <button
-                        type="button"
-                        disabled={busyProfileId === selectedProfile.id}
-                        onClick={() => void setActiveProfile(selectedProfile.id)}
-                        className="border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
-                      >
-                        SET ACTIVE
-                      </button>
-                    )}
 
                     <button
                       type="button"
@@ -1571,17 +1547,6 @@ export function SettingsView({
                         <option value={72}>72H SCAN</option>
                         <option value={0}>SCAN OFF</option>
                       </select>
-
-                      {!prof.isActive && (
-                        <button
-                          type="button"
-                          disabled={busyProfileId === prof.id}
-                          onClick={() => void setActiveProfile(prof.id)}
-                          className="border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#181715] hover:border-[#181715]"
-                        >
-                          SET ACTIVE
-                        </button>
-                      )}
 
                       <button
                         type="button"

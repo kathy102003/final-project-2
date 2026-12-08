@@ -712,6 +712,7 @@ export function RoleLedgerView({
         }
         onProfilesUpdated(payload.profiles)
         setShowPrefsSidebar(false)
+        router.refresh()
         await runMatchFetch(true, normalizedDraft)
         return
       }
@@ -727,28 +728,6 @@ export function RoleLedgerView({
       setDrawerError(caught instanceof Error ? caught.message : 'Could not save preferences.')
     } finally {
       setSavingPrefs(false)
-    }
-  }
-
-  async function handleSwitchProfile(nextId: string) {
-    if (nextId === '__new__') {
-      onNewProfile()
-      return
-    }
-    if (!isSignedIn || nextId === activeProfileId) return
-    setBusyProfileAction(true)
-    try {
-      const response = await fetch('/api/profiles', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profileId: nextId, isActive: true }),
-      })
-      const payload = (await response.json()) as { profiles?: SavedCalibrationProfile[] }
-      if (response.ok && Array.isArray(payload.profiles)) {
-        onProfilesUpdated(payload.profiles)
-      }
-    } finally {
-      setBusyProfileAction(false)
     }
   }
 
@@ -859,20 +838,6 @@ export function RoleLedgerView({
             </div>
           ) : (
             <>
-              <select
-                aria-label="Switch saved calibration profile"
-                disabled={busyProfileAction}
-                value={activeProfileId || ''}
-                onChange={(event) => void handleSwitchProfile(event.target.value)}
-                className="border border-[#C8BC9F] bg-[#FCFBF8] px-3 py-2 text-[10px] font-medium uppercase tracking-[0.12em] text-[#181715] outline-none focus:border-[#181715]"
-              >
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-
               {activeProfile && (
                 <select
                   aria-label="Automated scan interval"

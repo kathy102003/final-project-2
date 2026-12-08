@@ -301,6 +301,10 @@ fieldset .field-label { margin-bottom: 10px; }
 .vetted-shell :is([class~="bg-[#FFF9F2]"], [class~="bg-[#FFF7ED]"], [class~="bg-[#fdf0e4]"], [class~="bg-amber-50"], [class~="bg-amber-400"]) { background-color: #fbf5ec !important; }
 .vetted-shell :is([class~="border-[#E8C9AD]"], [class~="border-amber-200"], [class~="border-amber-300/15"], [class~="border-amber-400/20"]) { border-color: #d6bea0 !important; }
 
+@media (max-width: 1120px) {
+  .primary-nav { gap: 18px; }
+  .profile-label { display: none; }
+}
 @media (max-width: 900px) {
   .calibration-page { max-width: 660px; grid-template-columns: 1fr; gap: 20px; margin-top: 8px; }
   .calibration-intro { padding: 4px 2px 0; }
@@ -309,7 +313,6 @@ fieldset .field-label { margin-bottom: 10px; }
   .site-content { padding-top: 26px; }
   .primary-nav { gap: 14px; }
   .top-nav-link { padding: 10px 2px; }
-  .profile-label { display: none; }
 }
 @media (max-width: 640px) {
   .site-header-inner { min-height: 64px; padding: 0 16px; }

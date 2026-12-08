@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { OnboardingView } from '@/components/vettedstack/onboarding-view'
 import { RoleLedgerView } from '@/components/vettedstack/role-ledger-view'
@@ -15,7 +16,12 @@ export function CalibrationWorkspace({
   initialProfiles: SavedCalibrationProfile[]
   startNewProfile?: boolean
 }) {
+  const router = useRouter()
   const [profiles, setProfiles] = useState<SavedCalibrationProfile[]>(initialProfiles)
+
+  useEffect(() => {
+    setProfiles(initialProfiles)
+  }, [initialProfiles])
   const activeProfile = profiles.find((p) => p.isActive) ?? profiles[0] ?? null
 
   const [guestProfile, setGuestProfile] = useState<OnboardingAnswers | null>(null)
@@ -60,6 +66,7 @@ export function CalibrationWorkspace({
       setProfiles(payload.profiles)
       clearNewProfileParam()
       setViewMode('ledger')
+      router.refresh()
       return
     }
 
