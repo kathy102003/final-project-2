@@ -20,7 +20,7 @@
 .custom-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 10px; }
 .custom-entry input { min-width: 0; border: 1px solid #cfc6b4; border-radius: 0; background: #fcfbf8; outline: none; padding: 9px 12px; color: #181715; font-size: 12px; }
 .custom-entry input:focus { border-color: #181715; box-shadow: none; }
-.add-choice-button { border: 1px solid #181715; border-radius: 0; background: #fcfbf8; padding: 6px 13px; color: #181715; font-size: 10px; font-weight: 500; line-height: 1.2; letter-spacing: 0.14em; text-transform: uppercase; transition: background .16s, color .16s; }
+.add-choice-button { border: 1px solid #181715; border-radius: 0; background: #fcfbf8; padding: 7px 13px; color: #181715; font-family: var(--font-editorial-sans); font-size: 9.5px; font-weight: 500; line-height: 1.4; letter-spacing: 0.16em; text-transform: uppercase; transition: background .16s, color .16s; }
 .add-choice-button:hover { border-color: #181715; background: #181715; color: #f6f3ec; }
 .salary-panel { border: 1px solid #c8bc9f; border-radius: 0; background: #fcfbf8; padding: 18px; }
 .salary-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }

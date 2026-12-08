@@ -541,7 +541,7 @@ export function SprintView({
               onChange={(event) => setProfile(event.target.value)}
               placeholder="github.com/username or username"
               required
-              className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+              className="h-[33px] w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
             />
           </label>
 
@@ -555,14 +555,14 @@ export function SprintView({
               onChange={(event) => setTargetRole(event.target.value)}
               placeholder="e.g. Backend & Distributed Systems"
               maxLength={120}
-              className="w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 py-2 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
+              className="h-[33px] w-full border border-[#CFC6B4] bg-[#F6F3EC] px-3 text-xs text-[#181715] outline-none placeholder:text-[#9E9486] focus:border-[#181715]"
             />
           </label>
 
           <button
             type="submit"
             disabled={loading || !profile.trim()}
-            className="inline-flex h-[36px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-4 text-[10px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-[33px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-4 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading && <LoaderCircle size={13} className="animate-spin" />}
             {loading ? 'AUDITING…' : 'RUN PROFILE AUDIT'}
@@ -968,7 +968,7 @@ export function SprintView({
                 <button
                   type="submit"
                   disabled={generatingBlueprints || !blueprintTargetRole.trim()}
-                  className="inline-flex h-[36px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-4 text-[10px] font-medium uppercase tracking-[0.16em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:opacity-60"
+                  className="inline-flex h-[33px] shrink-0 items-center justify-center gap-2 border border-[#181715] bg-[#181715] px-4 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[#F6F3EC] transition hover:bg-[#2E2B26] disabled:opacity-60"
                 >
                   {generatingBlueprints && <LoaderCircle size={13} className="animate-spin" />}
                   {generatingBlueprints ? 'GENERATING…' : 'GENERATE BLUEPRINTS'}

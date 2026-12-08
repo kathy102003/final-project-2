@@ -40,9 +40,9 @@
 }
 
 .brand-lockup { font-size: 1rem; }
-.top-nav-link { font-family: var(--font-editorial-serif); font-size: 0.9375rem; font-weight: 400; }
-.top-nav-link-active { font-weight: 500; }
-.profile-link { font-size: 0.6875rem; }
+.top-nav-link { font-family: var(--font-editorial-sans); font-size: 10.5px; font-weight: 500; }
+.top-nav-link-active { font-weight: 600; }
+.profile-link { font-size: 9.5px; }
 .avatar-chip { font-size: 0.6875rem; }
 .site-footer { font-size: 0.6875rem; }
 .eyebrow { font-size: 0.6875rem; }
@@ -62,13 +62,14 @@
 .field-label { font-size: 0.6875rem; }
 .field-label > span { font-size: 0.625rem; }
 .upload-title { font-size: 0.8125rem; }
-.upload-caption, .upload-browse { font-size: 0.6875rem; }
+.upload-caption { font-size: 0.6875rem; }
+.upload-browse { font-size: 9.5px; }
 .input-shell > span { font-size: 0.75rem; }
 .input-shell input { font-size: 0.875rem; }
 .field-hint { font-size: 0.75rem; }
 .choice-chip { font-size: 0.75rem; }
 .selection-card { font-size: 0.8125rem; }
-.action-button { font-size: 0.6875rem; }
+.action-button { font-size: 9.5px; }
 .back-link, .skip-link { font-size: 0.6875rem; }
 .privacy-note { font-size: 0.75rem; }
 .form-error { font-size: 0.8125rem; }
@@ -84,7 +85,7 @@
 .empty-state { font-size: 0.875rem; }
 .step-number { font-size: 0.75rem; }
 .document-tab { font-size: 0.6875rem; }
-.copy-button { font-size: 0.6875rem; }
+.copy-button { font-size: 9.5px; }
 .resume-section h4 { font-size: 0.6875rem; }
 .resume-role, .resume-role strong { font-size: 0.8125rem; }
 .resume-role > div > span, .resume-role li, .resume-role p { font-size: 0.75rem; }
@@ -99,6 +100,6 @@
 }
 
 @media (max-width: 640px) {
-  .mobile-nav .top-nav-link { font-size: 0.8125rem; }
+  .mobile-nav .top-nav-link { font-size: 10px; }
   .site-footer { font-size: 0.6875rem; }
 }
