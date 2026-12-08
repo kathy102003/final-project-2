@@ -3,6 +3,7 @@ import 'server-only'
 import { NextRequest } from 'next/server'
 import { eq, sql } from 'drizzle-orm'
 import { getAuthSession } from '@/lib/auth-session'
+import { listUserProfiles } from '@/lib/calibration-profiles'
 import { getDb } from '@/lib/db'
 import { onboardingProfiles } from '@/lib/db/schema'
 import {
@@ -25,16 +26,22 @@ const GLOBAL_TECH_QUERIES = [
 ]
 
 function mapRoleToQuery(role: string): { query: string; categoryKey: string } {
-  const lower = role.toLowerCase()
-  if (lower.includes('front')) return { query: `${role} software engineer`, categoryKey: 'frontend' }
-  if (lower.includes('full')) return { query: `${role} software engineer`, categoryKey: 'fullstack' }
+  const cleanRole = role.trim()
+  const lower = cleanRole.toLowerCase()
+  const hasRoleNoun = /\b(engineer|developer|architect|scientist|analyst|designer)\b/.test(lower)
+  if (lower.includes('front')) {
+    return { query: hasRoleNoun ? cleanRole : `${cleanRole} software engineer`, categoryKey: 'frontend' }
+  }
+  if (lower.includes('full')) {
+    return { query: hasRoleNoun ? cleanRole : `${cleanRole} software engineer`, categoryKey: 'fullstack' }
+  }
   if (lower.includes('data') || lower.includes('ml') || lower.includes('ai')) {
-    return { query: `${role} engineer`, categoryKey: 'aiml' }
+    return { query: hasRoleNoun ? cleanRole : `${cleanRole} engineer`, categoryKey: 'aiml' }
   }
   if (lower.includes('devops') || lower.includes('cloud') || lower.includes('infra')) {
-    return { query: `${role} engineer`, categoryKey: 'devops' }
+    return { query: hasRoleNoun ? cleanRole : `${cleanRole} engineer`, categoryKey: 'devops' }
   }
-  return { query: `${role} engineer`, categoryKey: 'backend' }
+  return { query: hasRoleNoun ? cleanRole : `${cleanRole} engineer`, categoryKey: 'backend' }
 }
 
 async function ensureTelemetryTable() {
@@ -119,20 +126,28 @@ export async function GET(request: NextRequest) {
 
     if (process.env.DATABASE_URL) {
       try {
-        const [profile] = await getDb()
-          .select({ answers: onboardingProfiles.answers })
-          .from(onboardingProfiles)
-          .where(eq(onboardingProfiles.userId, account.id))
-          .limit(1)
-        if (profile?.answers) {
-          userSkills = Array.isArray(profile.answers.loves) ? profile.answers.loves : []
-          targetRoles = Array.isArray(profile.answers.roles) ? profile.answers.roles : []
-          if (profile.answers.location?.trim()) {
-            location = profile.answers.location.trim()
+        const profiles = await listUserProfiles(account.id)
+        const activeProfile = profiles.find((p) => p.isActive) ?? profiles[0] ?? null
+        let answers = activeProfile?.answers ?? null
+
+        if (!answers) {
+          const [legacy] = await getDb()
+            .select({ answers: onboardingProfiles.answers })
+            .from(onboardingProfiles)
+            .where(eq(onboardingProfiles.userId, account.id))
+            .limit(1)
+          answers = legacy?.answers ?? null
+        }
+
+        if (answers) {
+          userSkills = Array.isArray(answers.loves) ? answers.loves : []
+          targetRoles = Array.isArray(answers.roles) ? answers.roles : []
+          if (answers.location?.trim()) {
+            location = answers.location.trim()
           }
         }
       } catch (error) {
-        console.warn('Could not load onboarding profile for personalized telemetry', error)
+        console.warn('Could not load calibration profile for personalized telemetry', error)
       }
     }
 

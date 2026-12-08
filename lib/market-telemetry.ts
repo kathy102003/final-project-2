@@ -435,6 +435,34 @@ export function buildMarketTelemetry(
   }
 }
 
+async function runSerpApiSearch(
+  apiKey: string,
+  q: string,
+  location?: string,
+): Promise<{ ok: boolean; status: number; jobs: SerpApiJob[] }> {
+  const params = new URLSearchParams({
+    engine: 'google_jobs',
+    q,
+    api_key: apiKey,
+  })
+  if (location && location.trim()) params.set('location', location.trim())
+
+  const response = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (!response.ok) {
+    return { ok: false, status: response.status, jobs: [] }
+  }
+  const data = (await response.json()) as { jobs_results?: SerpApiJob[] }
+  return {
+    ok: true,
+    status: response.status,
+    jobs: Array.isArray(data.jobs_results) ? data.jobs_results : [],
+  }
+}
+
 export async function fetchSerpApiTechJobs(
   queries: Array<{ query: string; categoryKey: string }>,
   location = 'United States',
@@ -444,30 +472,41 @@ export async function fetchSerpApiTechJobs(
     throw new Error('Live Market Telemetry requires SERPAPI_KEY in server environment variables.')
   }
 
+  const trimmedLocation = location.trim()
+  const isVirtualLocation =
+    !trimmedLocation || /^(remote|anywhere|worldwide|global)$/i.test(trimmedLocation)
+
   const results = await Promise.allSettled(
     queries.map(async ({ query, categoryKey }) => {
-      const params = new URLSearchParams({
-        engine: 'google_jobs',
-        q: query,
-        api_key: apiKey,
-      })
-      if (location.trim()) params.set('location', location.trim())
+      let attempt: { ok: boolean; status: number; jobs: SerpApiJob[] }
 
-      const response = await fetch(`https://serpapi.com/search.json?${params.toString()}`, {
-        headers: { Accept: 'application/json' },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(30_000),
-      })
-      if (!response.ok) {
-        throw new Error(`SerpApi returned ${response.status} for "${query}"`)
+      if (isVirtualLocation) {
+        const remoteQuery =
+          /remote/i.test(trimmedLocation) && !/\bremote\b/i.test(query)
+            ? `${query} remote`
+            : query
+        attempt = await runSerpApiSearch(apiKey, remoteQuery)
+      } else {
+        attempt = await runSerpApiSearch(apiKey, query, trimmedLocation)
+        // SerpApi rejects non-canonical strings like "Calgary, Canada" with HTTP 400 on `location`.
+        if (!attempt.ok && attempt.status === 400) {
+          attempt = await runSerpApiSearch(apiKey, `${query} ${trimmedLocation}`)
+        }
+        if (!attempt.ok) {
+          attempt = await runSerpApiSearch(apiKey, query, 'United States')
+        }
       }
-      const data = (await response.json()) as { jobs_results?: SerpApiJob[] }
-      const rawJobs = Array.isArray(data.jobs_results) ? data.jobs_results : []
+
+      if (!attempt.ok) {
+        throw new Error(`SerpApi returned ${attempt.status} for "${query}"`)
+      }
+
+      const rawJobs = attempt.jobs
       return rawJobs.map((job, index): RawMarketJob => ({
         id: job.job_id || `${categoryKey}-${index}-${job.company_name || 'co'}-${job.title || 'role'}`,
         title: (job.title || 'Software Engineer').trim().slice(0, 180),
         company: (job.company_name || 'Company not listed').trim().slice(0, 160),
-        location: (job.location || location).trim().slice(0, 160),
+        location: (job.location || trimmedLocation || 'Remote').trim().slice(0, 160),
         description: (job.description || '').trim().slice(0, 3500),
         posted: (job.detected_extensions?.posted_at || 'Posting date not provided').trim().slice(0, 80),
         source: (job.via || 'Google Jobs via SerpApi').trim().slice(0, 120),
